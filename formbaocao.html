@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Báo cáo Xuất Nhập Tồn - Sở Y tế Cần Thơ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            @page {
+                size: A4 landscape; /* In ngang sẽ đẹp hơn cho bảng nhiều cột */
+                margin: 10mm;
+            }
+            body {
+                print-color-adjust: exact;
+                -webkit-print-color-adjust: exact;
+            }
+            .no-print {
+                display: none;
+            }
+            input {
+                border: none !important;
+                background: transparent !important;
+                padding: 0 !important;
+                width: 100%;
+            }
+        }
+        
+        body {
+            font-family: 'Times New Roman', Times, serif; /* Font chuẩn văn bản hành chính */
+        }
+
+        .input-dotted {
+            border-bottom: 1px dotted #000;
+            outline: none;
+            width: 100%;
+            background: transparent;
+        }
+        
+        .input-cell {
+            width: 100%;
+            height: 100%;
+            border: none;
+            outline: none;
+            background: transparent;
+            text-align: center;
+        }
+
+        table th, table td {
+            border: 1px solid black;
+            padding: 5px;
+            vertical-align: middle;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 flex flex-col items-center">
+
+    <!-- Toolbar (Ẩn khi in) -->
+    <div class="no-print fixed top-4 right-4 flex gap-2 z-50">
+        <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded shadow flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                <path d="M2.5 8a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1"/>
+                <path d="M5 1a2 2 0 0 0-2 2v2H2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1v1a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-1h1a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1V3a2 2 0 0 0-2-2zM4 3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2H4zm1 5a2 2 0 0 0-2 2v1H2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v-1a2 2 0 0 0-2-2zm7 2v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1"/>
+            </svg>
+            In Báo Cáo
+        </button>
+        <button onclick="addRow()" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded shadow flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                <path fill-rule="evenodd" d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2"/>
+            </svg>
+            Thêm Dòng
+        </button>
+    </div>
+
+    <!-- Trang giấy A4 -->
+    <div class="bg-white shadow-lg p-8 w-full max-w-[297mm] min-h-[210mm] relative">
+        
+        <!-- Header -->
+        <div class="flex justify-between mb-6">
+            <div class="text-center w-5/12">
+                <p class="uppercase font-semibold text-sm">SỞ Y TẾ THÀNH PHỐ CẦN THƠ</p>
+                <p class="uppercase font-bold text-sm underline decoration-1 underline-offset-4 mb-2"><input type="text" placeholder="[TÊN ĐƠN VỊ]" class="text-center font-bold uppercase w-full outline-none"></p>
+                <p class="text-sm">Số: <input type="text" class="w-16 border-b border-dotted border-black outline-none text-center"></p>
+            </div>
+            
+            <div class="text-center w-6/12">
+                <p class="uppercase font-bold text-sm">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>
+                <p class="font-bold text-sm underline decoration-1 underline-offset-4 mb-2">Độc lập - Tự do - Hạnh phúc</p>
+                <p class="italic text-sm">Cần Thơ, ngày <input type="text" class="w-8 text-center border-b border-dotted border-black outline-none"> tháng <input type="text" class="w-8 text-center border-b border-dotted border-black outline-none"> năm 2026</p>
+            </div>
+        </div>
+
+        <!-- Title -->
+        <div class="text-center mb-6">
+            <h1 class="uppercase font-bold text-lg leading-relaxed">
+                BÁO CÁO XUẤT, NHẬP, TỒN KHO, SỬ DỤNG THUỐC GÂY NGHIỆN,<br>
+                THUỐC HƯỚNG THẦN, THUỐC TIỀN CHẤT, THUỐC PHÓNG XẠ,<br>
+                THUỐC DẠNG PHỐI HỢP CÓ CHỨA TIỀN CHẤT
+            </h1>
+            <p class="italic mt-2">
+                (Từ ngày <input type="text" class="w-24 text-center border-b border-dotted border-black outline-none"> đến ngày <input type="text" class="w-24 text-center border-b border-dotted border-black outline-none">)
+            </p>
+            <div class="mt-4 text-left pl-10">
+                <span class="font-semibold">Kính gửi:</span> Sở Y tế thành phố Cần Thơ
+            </div>
+        </div>
+
+        <!-- Table -->
+        <div class="w-full overflow-x-auto">
+            <table class="w-full border-collapse text-sm" id="reportTable">
+                <thead>
+                    <tr class="bg-gray-50 text-center font-bold">
+                        <th class="w-10">STT</th>
+                        <th class="w-48">Tên thuốc</th>
+                        <th class="w-24">Dạng bào chế</th>
+                        <th class="w-24">Nồng độ/<br>Hàm lượng</th>
+                        <th class="w-16">Đơn vị tính</th>
+                        <th class="w-24">Số lượng tồn kho kỳ trước chuyển sang</th>
+                        <th class="w-24">Số lượng nhập trong kỳ</th>
+                        <th class="w-24 bg-yellow-50">Tổng số</th>
+                        <th class="w-24">Số lượng xuất trong kỳ</th>
+                        <th class="w-24">Số lượng hao hụt</th>
+                        <th class="w-24 bg-green-50">Tồn kho cuối kỳ</th>
+                    </tr>
+                    <!-- Đánh số cột nhỏ (tùy chọn, thường có trong biểu mẫu nhà nước) -->
+                    <tr class="text-center italic text-xs text-gray-500">
+                        <td>(1)</td>
+                        <td>(2)</td>
+                        <td>(3)</td>
+                        <td>(4)</td>
+                        <td>(5)</td>
+                        <td>(6)</td>
+                        <td>(7)</td>
+                        <td>(8)</td>
+                        <td>(9)</td>
+                        <td>(10)</td>
+                        <td>(11)</td>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    <!-- Dòng mẫu 1 -->
+                    <tr>
+                        <td class="text-center">1</td>
+                        <td><input type="text" class="input-cell text-left" placeholder="..."></td>
+                        <td><input type="text" class="input-cell" placeholder="..."></td>
+                        <td><input type="text" class="input-cell" placeholder="..."></td>
+                        <td><input type="text" class="input-cell" placeholder="..."></td>
+                        <td><input type="number" class="input-cell font-mono ton-dau" oninput="calculateRow(this)"></td>
+                        <td><input type="number" class="input-cell font-mono nhap" oninput="calculateRow(this)"></td>
+                        <td class="bg-yellow-50"><input type="number" class="input-cell font-mono font-bold tong" readonly></td>
+                        <td><input type="number" class="input-cell font-mono xuat" oninput="calculateRow(this)"></td>
+                        <td><input type="number" class="input-cell font-mono hao-hut" oninput="calculateRow(this)"></td>
+                        <td class="bg-green-50"><input type="number" class="input-cell font-mono font-bold ton-cuoi" readonly></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Footer Notes -->
+        <div class="mt-4 text-sm italic">
+            <p>* Số lượng hao hụt bao gồm cả hỏng, vỡ, hết hạn dùng... nếu có, cần báo cáo chi tiết</p>
+        </div>
+
+        <!-- Signature Section -->
+        <div class="flex justify-between mt-8 mb-12">
+            <div class="text-left w-5/12">
+                <p class="font-bold italic underline mb-1">Nơi nhận:</p>
+                <ul class="list-none text-sm pl-2">
+                    <li>- Như trên;</li>
+                    <li>- Lưu VT.</li>
+                </ul>
+            </div>
+            
+            <div class="text-center w-5/12">
+                <p class="italic text-sm mb-2">........., ngày ..... tháng ..... năm 2026</p>
+                <p class="uppercase font-bold">GIÁM ĐỐC</p>
+                <p class="italic text-xs mb-16">(Ký, ghi rõ họ tên, chức danh đóng dấu (nếu có))</p>
+                
+                <input type="text" placeholder="[Họ và Tên]" class="text-center w-full font-bold outline-none uppercase">
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Hàm tính toán tự động
+        function calculateRow(element) {
+            const row = element.closest('tr');
+            
+            // Lấy giá trị
+            const tonDau = parseFloat(row.querySelector('.ton-dau').value) || 0;
+            const nhap = parseFloat(row.querySelector('.nhap').value) || 0;
+            const xuat = parseFloat(row.querySelector('.xuat').value) || 0;
+            const haoHut = parseFloat(row.querySelector('.hao-hut').value) || 0;
+
+            // Tính Tổng số = Tồn đầu + Nhập
+            const tong = tonDau + nhap;
+            row.querySelector('.tong').value = tong;
+
+            // Tính Tồn cuối = Tổng - Xuất - Hao hụt
+            const tonCuoi = tong - xuat - haoHut;
+            row.querySelector('.ton-cuoi').value = tonCuoi;
+        }
+
+        // Hàm thêm dòng mới
+        function addRow() {
+            const tbody = document.getElementById('tableBody');
+            const rowCount = tbody.rows.length + 1;
+            const newRow = document.createElement('tr');
+            
+            newRow.innerHTML = `
+                <td class="text-center">${rowCount}</td>
+                <td><input type="text" class="input-cell text-left" placeholder="..."></td>
+                <td><input type="text" class="input-cell" placeholder="..."></td>
+                <td><input type="text" class="input-cell" placeholder="..."></td>
+                <td><input type="text" class="input-cell" placeholder="..."></td>
+                <td><input type="number" class="input-cell font-mono ton-dau" oninput="calculateRow(this)"></td>
+                <td><input type="number" class="input-cell font-mono nhap" oninput="calculateRow(this)"></td>
+                <td class="bg-yellow-50"><input type="number" class="input-cell font-mono font-bold tong" readonly></td>
+                <td><input type="number" class="input-cell font-mono xuat" oninput="calculateRow(this)"></td>
+                <td><input type="number" class="input-cell font-mono hao-hut" oninput="calculateRow(this)"></td>
+                <td class="bg-green-50"><input type="number" class="input-cell font-mono font-bold ton-cuoi" readonly></td>
+            `;
+            tbody.appendChild(newRow);
+        }
+
+        // Khởi tạo 5 dòng trống ban đầu
+        window.onload = function() {
+            for(let i=0; i<4; i++) {
+                addRow();
+            }
+        }
+    </script>
+</body>
+</html>

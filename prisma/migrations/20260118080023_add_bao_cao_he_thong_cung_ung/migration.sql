@@ -1,0 +1,33 @@
+-- CreateTable
+CREATE TABLE "BaoCaoHeThongCungUng" (
+    "id" TEXT NOT NULL,
+    "donViId" TEXT NOT NULL,
+    "soLuongTinhDenNgay" TIMESTAMP(3) NOT NULL,
+    "ngayBaoCao" TIMESTAMP(3) NOT NULL,
+    "soCoSoBanBuon" INTEGER NOT NULL DEFAULT 0,
+    "tongSoCoSoBanLe" INTEGER NOT NULL DEFAULT 0,
+    "soNhaThuoc" INTEGER NOT NULL DEFAULT 0,
+    "soQuayThuoc" INTEGER NOT NULL DEFAULT 0,
+    "soTuThuoc" INTEGER NOT NULL DEFAULT 0,
+    "soCoSoBanLeTren10kDan" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "soCoSoSanXuatMyPham" INTEGER NOT NULL DEFAULT 0,
+    "soPhieuCongBo" INTEGER NOT NULL DEFAULT 0,
+    "giaTriMyPham" BIGINT NOT NULL DEFAULT 0,
+    "tienSyDuocCK2" INTEGER NOT NULL DEFAULT 0,
+    "thacSyDuocCK1" INTEGER NOT NULL DEFAULT 0,
+    "duocSyDaiHoc" INTEGER NOT NULL DEFAULT 0,
+    "duocSyTrungCapKyThuat" INTEGER NOT NULL DEFAULT 0,
+    "duocTa" INTEGER NOT NULL DEFAULT 0,
+    "duocSyDHTren10kDan" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "trangThai" TEXT NOT NULL DEFAULT 'DRAFT',
+    "trangThaiDuyet" TEXT NOT NULL DEFAULT 'PENDING',
+    "lyDoTuChoi" TEXT,
+    "ngayDuyet" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BaoCaoHeThongCungUng_pkey" PRIMARY KEY ("id")
+);
+
+-- AddForeignKey
+ALTER TABLE "BaoCaoHeThongCungUng" ADD CONSTRAINT "BaoCaoHeThongCungUng_donViId_fkey" FOREIGN KEY ("donViId") REFERENCES "DonVi"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

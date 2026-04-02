@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "BaoCaoNhanLucDLS" ADD COLUMN     "lyDoTuChoi" TEXT,
+ADD COLUMN     "ngayDuyet" TIMESTAMP(3),
+ADD COLUMN     "trangThai" TEXT NOT NULL DEFAULT 'DRAFT',
+ADD COLUMN     "trangThaiDuyet" TEXT NOT NULL DEFAULT 'PENDING';

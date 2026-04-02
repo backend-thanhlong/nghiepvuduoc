@@ -1,0 +1,65 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: webnvd
+    restart: always
+    ports:
+      - "3002:3000"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://postgres:123456@db:5432/webnvd_db
+      - NEXTAUTH_URL=https://nvdcantho.com
+      - AUTH_URL=https://nvdcantho.com
+      - MINIO_ENDPOINT=minio
+      - MINIO_PORT=9000
+      - MINIO_USE_SSL=false
+      - MINIO_ACCESS_KEY=Zc7J38gAmHXitR0xzMFE
+      - MINIO_SECRET_KEY=DpP6ZNx2ROI3FaqoetLHsrSdWmhcTjAuJnCYXQby
+      - MINIO_BUCKET_NAME=reports
+      - MINIO_PUBLIC_URL=http://nvdcantho.com:9002
+
+    depends_on:
+      - db
+      - minio
+
+  db:
+    image: postgres:15-alpine
+    container_name: webnvd_db
+    restart: always
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "123456"
+      POSTGRES_DB: webnvd_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.2.0
+    restart: always
+    command: tunnel --protocol http2 run
+    environment:
+      - TUNNEL_TOKEN=eyJhIjoiN2Q1ZWI0MDE4MTBkN2MwZGVhZjNkZTI0MDJhMDQ3NzYiLCJ0IjoiYjUyMWJhNDktZWZjOC00OWZkLTlmNmUtYzQxODE4OTQ4YjMzIiwicyI6IllUTTNaVFE1Wm1FdE5XRXhaaTAwWkRjeExUZzNPR1l0WW1JM1lqZGpOVGs0T0RkbSJ9
+
+  minio:
+    image: minio/minio:latest
+    container_name: webnvd_minio
+    restart: always
+    ports:
+      - "9002:9000"      # MinIO API
+      - "9003:9001"      # MinIO Console
+    environment:
+      MINIO_ROOT_USER: Zc7J38gAmHXitR0xzMFE
+      MINIO_ROOT_PASSWORD: DpP6ZNx2ROI3FaqoetLHsrSdWmhcTjAuJnCYXQby
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+volumes:
+  postgres_data:
+  minio_data:

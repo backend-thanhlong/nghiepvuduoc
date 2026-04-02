@@ -1,0 +1,371 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model DonVi {
+  id            String   @id @default(cuid())
+  maDonVi       String   @unique
+  tenDonVi      String
+  nhomTuChu     String?
+  loaiDonVi     String
+  diaChi        String?
+  nguoiPhuTrach String?
+  email         String?
+  dienThoai     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  taiKhoan              TaiKhoan?
+  baoCaoKSDB            BaoCaoKSDB[]
+  baoCaoTT25            BaoCaoTT25[]
+  baoCaoCoSoKCB         BaoCaoCoSoKCB[]
+  baoCaoNhanLucDLS      BaoCaoNhanLucDLS[]
+  baoCaoGiaTriThuoc     BaoCaoGiaTriThuoc[]
+  baoCaoThuocTrongNuoc  BaoCaoThuocTrongNuoc[]
+  baoCaoHeThongCungUng  BaoCaoHeThongCungUng[]
+  lichLamViec           LichLamViec[]
+}
+
+model TaiKhoan {
+  id           String   @id @default(cuid())
+  tenDangNhap  String   @unique
+  matKhau      String
+  role         String   @default("USER")
+  donViId      String   @unique
+  donVi        DonVi    @relation(fields: [donViId], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model BaoCaoKSDB {
+  id           String   @id @default(cuid())
+  donViId      String
+  donVi        DonVi    @relation(fields: [donViId], references: [id])
+  doiTuong     String
+  kyBaoCao     String
+  noiDung      Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model BaoCaoTT25 {
+  id           String   @id @default(cuid())
+  donViId      String
+  donVi        DonVi    @relation(fields: [donViId], references: [id])
+  kyBaoCao     String
+  noiDung      Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model BaoCaoQuiDinh {
+  id           String   @id @default(cuid())
+  loaiBaoCao   String   // Type of report (e.g., "KSDB_KINH_DOANH", "KSDB_KHAM_BENH", "TT25")
+  tieuDe       String   // Title of the regulation
+  noiDung      String   @db.Text // Regulation content (can be long text)
+  linkBaoCao   String   // External link (e.g., Google Form)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model BaoCaoCoSoKCB {
+  id                String   @id @default(cuid())
+  donViId           String
+  donVi             DonVi    @relation(fields: [donViId], references: [id])
+  
+  // Report period
+  kyBaoCao          String   // "KY_6_THANG" (6 months) or "KY_1_NAM" (1 year)
+  
+  // Step 1: General Information
+  tuNgay            DateTime
+  denNgay           DateTime
+  tenCoSo           String
+  soVanBan          String
+  daiDienDonVi      String
+  ngayBaoCao        DateTime
+  nguoiKy           String?  // Signature field
+  
+  // Step 3: PDF metadata
+  pdfUrl            String?  // MinIO URL
+  signed            Boolean  @default(false)
+  
+  // Report status: DRAFT = completed but not submitted, SUBMITTED = submitted to admin
+  trangThai         String   @default("DRAFT") // "DRAFT" or "SUBMITTED"
+  
+  // Admin approval status: PENDING, APPROVED, REJECTED
+  trangThaiDuyet    String   @default("PENDING") // "PENDING", "APPROVED", or "REJECTED"
+  lyDoTuChoi        String?  // Rejection reason (if rejected)
+  ngayDuyet         DateTime? // Approval/rejection date
+  
+  // Relationships
+  thuocTonKho       ThuocTonKho[]
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model ThuocTonKho {
+  id                      String   @id @default(cuid())
+  baoCaoId                String
+  baoCao                  BaoCaoCoSoKCB @relation(fields: [baoCaoId], references: [id], onDelete: Cascade)
+  
+  // Step 2: Medicine inventory fields
+  stt                     Int
+  hoatChat                String
+  tenThuoc                String
+  tenDuocChatGayNghien    String?  // Tên dược chất gây nghiện, hướng dẫn, tiền chất, nồng độ/hàm lượng tương ứng
+  soDangKyLuuHanh         String?  // Số đăng ký lưu hành/Số GPNK
+  dangBaoChe              String
+  nongDoHamLuong          String
+  quyCachDongGoi          String
+  donViTinh               String
+  tonKhoKyTruoc           BigInt   @default(0)
+  nhapTrongKy             BigInt   @default(0)
+  tongSo                  BigInt   @default(0)
+  xuatTrongKy             BigInt   @default(0)
+  haoHut                  BigInt   @default(0)
+  tonKhoCuoiKy            BigInt   @default(0)
+  
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+// Introduction Pages Models
+model ChucNangNhiemVu {
+  id        String   @id @default(cuid())
+  tieuDe    String
+  noiDung   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SoDoToChuc {
+  id        String   @id @default(cuid())
+  tieuDe    String
+  imageUrl  String
+  fileName  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ThongTinLienHe {
+  id        String   @id @default(cuid())
+  tieuDe    String
+  noiDung   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model BaoCaoNhanLucDLS {
+  id                  String   @id @default(cuid())
+  donViId             String
+  donVi               DonVi    @relation(fields: [donViId], references: [id])
+  
+  // Report metadata
+  namBaoCao           Int      // Report year
+  ngayBaoCao          DateTime // Report date
+  
+  // Professional qualifications
+  sauDaiHoc           Int      // Postgraduate count
+  daiHocDuoc          Int      // Pharmaceutical university count
+  khac                String?  // Other qualifications (text description)
+  
+  // Staff counts
+  soLuongKiemNhiem    Int      // Part-time clinical pharmacy workers
+  soLuongCoChungChi   Int      // Workers with clinical pharmacy certification
+  
+  // File attachment
+  tepDinhKem          String?  // File name in MinIO (optional)
+  tenTepDinhKem       String?  // Original uploaded file name (optional)
+  
+  // Report status: DRAFT = completed but not submitted, SUBMITTED = submitted to admin
+  trangThai           String   @default("DRAFT") // "DRAFT" or "SUBMITTED"
+  
+  // Admin approval status: PENDING, APPROVED, REJECTED
+  trangThaiDuyet      String   @default("PENDING") // "PENDING", "APPROVED", or "REJECTED"
+  lyDoTuChoi          String?  // Rejection reason (if rejected)
+  ngayDuyet           DateTime? // Approval/rejection date
+  
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model BaoCaoGiaTriThuoc {
+  id                  String   @id @default(cuid())
+  donViId             String
+  donVi               DonVi    @relation(fields: [donViId], references: [id])
+  
+  // Report period
+  kyBaoCao            String   // "KY_1" (6 months) or "KY_2" (1 year)
+  tuNgay              DateTime // From date
+  denNgay             DateTime // To date
+  
+  // Medicine values (using BigInt for large monetary values)
+  tongGiaTriSuDung    BigInt   @default(0) // Total value of used medicine
+  thuocBietDuocGoc    BigInt   @default(0) // Brand-name medicine value
+  thuocGeneric        BigInt   @default(0) // Generic medicine value
+  thuocDuocLieu       BigInt   @default(0) // Herbal medicine value
+  khangSinh           BigInt   @default(0) // Antibiotic value
+  vacXin              BigInt   @default(0) // Vaccine value
+  sinhPham            BigInt   @default(0) // Biological product value
+  thuocPhongXa        BigInt   @default(0) // Radioactive medicine and tracer value
+  giaTriBHYT          BigInt   @default(0) // Health insurance medicine value
+  giaTriVienTro       BigInt   @default(0) // Aid and humanitarian aid medicine value
+  
+  // File attachment
+  tepDinhKem          String?  // File name in MinIO (optional)
+  tenTepDinhKem       String?  // Original uploaded file name (optional)
+  
+  // Report status: DRAFT = completed but not submitted, SUBMITTED = submitted to admin
+  trangThai           String   @default("DRAFT") // "DRAFT" or "SUBMITTED"
+  
+  // Admin approval status: PENDING, APPROVED, REJECTED
+  trangThaiDuyet      String   @default("PENDING") // "PENDING", "APPROVED", or "REJECTED"
+  lyDoTuChoi          String?  // Rejection reason (if rejected)
+  ngayDuyet           DateTime? // Approval/rejection date
+  
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model BaoCaoThuocTrongNuoc {
+  id                              String   @id @default(cuid())
+  donViId                         String
+  donVi                           DonVi    @relation(fields: [donViId], references: [id])
+  
+  // Report period
+  kyBaoCao                        String   // "KY_1" (6 months) or "KY_2" (1 year)
+  tuNgay                          DateTime // From date
+  denNgay                         DateTime // To date
+  
+  // Quantity metrics
+  soLuongThuocTrungThau           Int      @default(0) // Total winning bid medicines
+  soLuongThuocTrongNuocTrungThau  Int      @default(0) // Domestic winning bid medicines
+  tyLeMathangThuocTrongNuoc       Float    @default(0) // Calculated: domestic/total * 100
+  
+  // Value metrics (using BigInt for large monetary values)
+  tongSoTienThuoc                 BigInt   @default(0) // Total medicine value at facility
+  tongSoTienThuocTrongNuoc        BigInt   @default(0) // Domestic medicine value at facility
+  tyLeGiaTriThuocTrongNuoc        Float    @default(0) // Calculated: domestic value/total value * 100
+  
+  // File attachment
+  tepDinhKem                      String?  // File name in MinIO (optional)
+  tenTepDinhKem                   String?  // Original uploaded file name (optional)
+  
+  // Report status: DRAFT = completed but not submitted, SUBMITTED = submitted to admin
+  trangThai                       String   @default("DRAFT") // "DRAFT" or "SUBMITTED"
+  
+  // Admin approval status: PENDING, APPROVED, REJECTED
+  trangThaiDuyet                  String   @default("PENDING") // "PENDING", "APPROVED", or "REJECTED"
+  lyDoTuChoi                      String?  // Rejection reason (if rejected)
+  ngayDuyet                       DateTime? // Approval/rejection date
+  
+  createdAt                       DateTime @default(now())
+  updatedAt                       DateTime @updatedAt
+}
+
+model BaoCaoHeThongCungUng {
+  id                              String   @id @default(cuid())
+  donViId                         String
+  donVi                           DonVi    @relation(fields: [donViId], references: [id])
+  
+  // Report dates
+  soLuongTinhDenNgay              DateTime // Count as of date
+  ngayBaoCao                      DateTime // Report date
+  
+  // I. Hệ thống cung ứng thuốc
+  soCoSoBanBuon                   Int      @default(0) // STT 1: Wholesale facilities
+  tongSoCoSoBanLe                 Int      @default(0) // STT 2: Total retail facilities
+  soNhaThuoc                      Int      @default(0) // STT 2.1: Pharmacies
+  soQuayThuoc                     Int      @default(0) // STT 2.2: Drug counters
+  soTuThuoc                       Int      @default(0) // STT 2.3: Medicine cabinets at health stations
+  soCoSoBanLeTren10kDan           Float    @default(0) // STT 2.4: Retail facilities per 10,000 people
+  
+  // II. Hoạt động sản xuất kinh doanh mỹ phẩm
+  soCoSoSanXuatMyPham             Int      @default(0) // STT 3: Cosmetic production facilities
+  soPhieuCongBo                   Int      @default(0) // STT 4: Product declaration certificates
+  giaTriMyPham                    BigInt   @default(0) // STT 5: Cosmetic production value (million VND)
+  
+  // III. Nhân lực dược
+  tienSyDuocCK2                   Int      @default(0) // STT 6: PhD/Specialist II
+  thacSyDuocCK1                   Int      @default(0) // STT 7: Masters/Specialist I
+  duocSyDaiHoc                    Int      @default(0) // STT 8: University pharmacists
+  duocSyTrungCapKyThuat           Int      @default(0) // STT 9: College/technicians
+  duocTa                          Int      @default(0) // STT 10: Pharmacy assistants
+  duocSyDHTren10kDan              Float    @default(0) // STT 11: University pharmacists per 10,000 people
+  
+  // Report status: DRAFT = completed but not submitted, SUBMITTED = submitted to admin
+  trangThai                       String   @default("DRAFT") // "DRAFT" or "SUBMITTED"
+  
+  // Admin approval status: PENDING, APPROVED, REJECTED
+  trangThaiDuyet                  String   @default("PENDING") // "PENDING", "APPROVED", or "REJECTED"
+  lyDoTuChoi                      String?  // Rejection reason (if rejected)
+  ngayDuyet                       DateTime? // Approval/rejection date
+  
+  createdAt                       DateTime @default(now())
+  updatedAt                       DateTime @updatedAt
+}
+
+model VanBanQuyPhamPhapLuat {
+  id              String   @id @default(cuid())
+  kyHieu          String   // Document symbol/code
+  trichYeu        String   @db.Text // Summary/abstract
+  coQuanBanHanh   String   // Issuing agency
+  ngayBanHanh     DateTime // Issue date
+  
+  // File attachment
+  tepDinhKem      String?  // File name in MinIO
+  tenTepDinhKem   String?  // Original uploaded file name
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model VanBanChiDao {
+  id              String   @id @default(cuid())
+  kyHieu          String   // Document symbol/code
+  trichYeu        String   @db.Text // Summary/abstract
+  coQuanBanHanh   String   // Issuing agency
+  ngayBanHanh     DateTime // Issue date
+  
+  // File attachment
+  tepDinhKem      String?  // File name in MinIO
+  tenTepDinhKem   String?  // Original uploaded file name
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model LichLamViec {
+  id          String   @id @default(cuid())
+  tieuDe      String
+  noiDung     String?  @db.Text
+  diaDiem     String?
+  thanhPhan   String?
+  batDau      DateTime
+  ketThuc     DateTime
+  
+  donViId     String
+  donVi       DonVi    @relation(fields: [donViId], references: [id])
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model CongBoGSP {
+  id               String    @id @default(cuid())
+  tenCoSo          String    // Tên cơ sở
+  diaChi           String?   // Địa chỉ
+  thoiDiemThongBao DateTime? // Thời điểm thông báo đáp ứng GSP
+  phamViHoatDong   String?   @db.Text // Phạm vi hoạt động bảo quản của cơ sở thông báo đáp ứng GSP
+  tepDinhKem       String?   // File name in MinIO (Văn bản công bố)
+  tenTepDinhKem    String?   // Original uploaded file name
+  ghiChu           String?   @db.Text // Ghi chú
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
