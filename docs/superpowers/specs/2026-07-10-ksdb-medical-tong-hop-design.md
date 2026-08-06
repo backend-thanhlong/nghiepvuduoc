@@ -68,10 +68,11 @@ The selected latest reports become the shared base data set for both tabs. Their
 
 ## Tab 1: View By Unit
 
-Tab 1 groups by unit after the latest matching report has been selected for each unit.
+Tab 1 groups the displayed table by unit after the latest matching report has been selected for each unit. Each row under a unit is one `ThuocTonKho` medicine row from that unit's selected report.
 
-Each row represents one unit and contains:
+Each row represents one medicine row and contains:
 
+- `itemId`
 - `reportId`
 - `donViId`
 - `maDonVi`
@@ -80,7 +81,13 @@ Each row represents one unit and contains:
 - `kyBaoCao`
 - `tuNgay`
 - `denNgay`
-- `medicineItemCount`
+- `stt`
+- `hoatChat`
+- `tenThuoc`
+- `soDangKyLuuHanh`
+- `dangBaoChe`
+- `nongDoHamLuong`
+- `donViTinh`
 - `tonKhoKyTruoc`
 - `nhapTrongKy`
 - `tongSo`
@@ -89,9 +96,9 @@ Each row represents one unit and contains:
 - `tonKhoCuoiKy`
 - `trangThaiDuyet`
 
-The numeric inventory columns are sums of all `ThuocTonKho` rows in that unit's selected report.
+The numeric inventory columns come directly from each `ThuocTonKho` row.
 
-Totals sum the displayed unit rows and include:
+Totals sum all displayed medicine rows and include:
 
 - all six inventory quantity columns.
 - `unitsSubmitted`
@@ -186,10 +193,15 @@ Tab behavior can be controlled by the query string (`tab=don-vi` or `tab=so-dang
 Tab 1 table columns:
 
 - STT
-- Don vi
+- STT thuoc
+- Hoat chat
+- Ten thuoc
+- So dang ky luu hanh
+- Dang bao che
+- Nong do ham luong
+- Don vi tinh
 - Ky
 - Thoi gian
-- So dong thuoc
 - Ton ky truoc
 - Nhap trong ky
 - Tong so

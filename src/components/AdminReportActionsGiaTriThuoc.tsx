@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Check, X, Trash2 } from 'lucide-react';
+import { Check, Eye, Loader2, X, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
     AlertDialog,
@@ -24,8 +24,9 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { useRouter } from 'next/navigation';
-import { approveBaoCaoGiaTriThuoc, rejectBaoCaoGiaTriThuoc, adminDeleteBaoCaoGiaTriThuoc } from '@/lib/actions/bao-cao';
+import { approveBaoCaoGiaTriThuoc, rejectBaoCaoGiaTriThuoc, adminDeleteBaoCaoGiaTriThuoc, getBaoCaoGiaTriThuocById } from '@/lib/actions/bao-cao';
 import { toast } from 'sonner';
+import GiaTriThuocReportViewDialog, { type GiaTriThuocReport } from './GiaTriThuocReportViewDialog';
 
 interface AdminReportActionsGiaTriThuocProps {
     reportId: string;
@@ -40,6 +41,9 @@ export default function AdminReportActionsGiaTriThuoc({
 }: AdminReportActionsGiaTriThuocProps) {
     const router = useRouter();
     const [isPending, startTransition] = useTransition();
+    const [isViewLoading, setIsViewLoading] = useState(false);
+    const [showViewDialog, setShowViewDialog] = useState(false);
+    const [reportData, setReportData] = useState<GiaTriThuocReport | null>(null);
     const [showApproveDialog, setShowApproveDialog] = useState(false);
     const [showRejectDialog, setShowRejectDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -49,6 +53,27 @@ export default function AdminReportActionsGiaTriThuoc({
     if (!isAdmin) return null;
 
     const isApprovalPending = trangThaiDuyet === 'PENDING';
+
+    const handleView = async () => {
+        setShowViewDialog(true);
+        setIsViewLoading(true);
+
+        try {
+            const result = await getBaoCaoGiaTriThuocById(reportId);
+            if (result.success && result.data) {
+                setReportData(result.data);
+            } else {
+                toast.error(result.message || 'Không thể tải báo cáo');
+                setShowViewDialog(false);
+            }
+        } catch (error) {
+            console.error('Error loading medicine value report:', error);
+            toast.error('Có lỗi xảy ra khi tải báo cáo');
+            setShowViewDialog(false);
+        } finally {
+            setIsViewLoading(false);
+        }
+    };
 
     const handleApprove = () => {
         startTransition(async () => {
@@ -97,6 +122,21 @@ export default function AdminReportActionsGiaTriThuoc({
 
     return (
         <div className="flex items-center gap-2">
+            <Button
+                size="sm"
+                variant="outline"
+                onClick={handleView}
+                disabled={isViewLoading}
+                className="border-gray-300 text-gray-700 hover:bg-gray-50"
+            >
+                {isViewLoading ? (
+                    <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                ) : (
+                    <Eye className="h-4 w-4 mr-1" />
+                )}
+                Xem
+            </Button>
+
             {/* Approve Button - Only for PENDING */}
             {isApprovalPending && (
                 <Button
@@ -219,6 +259,13 @@ export default function AdminReportActionsGiaTriThuoc({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+            <GiaTriThuocReportViewDialog
+                open={showViewDialog}
+                onOpenChange={setShowViewDialog}
+                report={reportData}
+                isLoading={isViewLoading}
+            />
         </div>
     );
 }

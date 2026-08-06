@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, useEffect } from 'react';
-import { useSession } from 'next-auth/react';
 import { signOut } from 'next-auth/react';
 import { Menu, X, ChevronDown, ChevronUp } from 'lucide-react';
 import {
@@ -19,9 +18,14 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 
-export default function Navbar() {
+type NavbarUser = {
+    name?: string | null;
+    role?: string;
+    tenDangNhap?: string;
+} | null;
+
+export default function Navbar({ initialUser }: { initialUser: NavbarUser }) {
     const pathname = usePathname();
-    const { data: session } = useSession();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [adminMenuOpen, setAdminMenuOpen] = useState(false);
     const [introMenuOpen, setIntroMenuOpen] = useState(false);
@@ -29,6 +33,7 @@ export default function Navbar() {
     const [ksdbSubmenuOpen, setKsdbSubmenuOpen] = useState(false);
     const [tt25SubmenuOpen, setTt25SubmenuOpen] = useState(false);
     const [documentMenuOpen, setDocumentMenuOpen] = useState(false);
+    const [digitalMenuOpen, setDigitalMenuOpen] = useState(false);
     const [congBoMenuOpen, setCongBoMenuOpen] = useState(false);
 
     useEffect(() => {
@@ -40,6 +45,7 @@ export default function Navbar() {
         setKsdbSubmenuOpen(false);
         setTt25SubmenuOpen(false);
         setDocumentMenuOpen(false);
+        setDigitalMenuOpen(false);
         setCongBoMenuOpen(false);
     }, [pathname]);
 
@@ -55,7 +61,7 @@ export default function Navbar() {
         };
     }, [mobileMenuOpen]);
 
-    const user = session?.user;
+    const user = initialUser;
 
     return (
         <nav className="text-blue-900 shadow-sm border-b border-gray-100 bg-cover bg-center bg-no-repeat" style={{ backgroundImage: 'url("/header.png")' }}>
@@ -230,6 +236,12 @@ export default function Navbar() {
                                         >
                                             Báo cáo quy định
                                         </Link>
+                                        <Link
+                                            href="/quan-tri/trang-chu"
+                                            className="block rounded-md px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-blue-600"
+                                        >
+                                            Quản trị Trang chủ
+                                        </Link>
                                         <div className="my-2 border-t border-gray-100"></div>
                                         <div className="px-4 py-2 text-xs font-semibold text-gray-400 uppercase">
                                             Quản lý Giới thiệu
@@ -338,9 +350,31 @@ export default function Navbar() {
                                                 >
                                                     Hệ thống cung ứng
                                                 </Link>
+                                                <Link
+                                                    href="/bao-cao/tt25/chat-luong-thuoc-nguyen-lieu"
+                                                    className="block rounded-md px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-blue-600"
+                                                >
+                                                    Chất lượng thuốc, nguyên liệu làm thuốc
+                                                </Link>
                                             </div>
                                         )}
                                     </div>
+                                    <a
+                                        href="https://khoduoc.nvdcantho.com"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="block rounded-md px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-blue-600"
+                                    >
+                                        Báo cáo mua sắm
+                                    </a>
+                                    <a
+                                        href="https://khoduoc.nvdcantho.com"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="block rounded-md px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-blue-600"
+                                    >
+                                        Báo cáo Xuất-Nhập-Tồn
+                                    </a>
                                     <a
                                         href="https://adr-liart.vercel.app/"
                                         target="_blank"
@@ -348,6 +382,27 @@ export default function Navbar() {
                                         className="block rounded-md px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-blue-600"
                                     >
                                         Báo cáo ADR
+                                    </a>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Chuyển đổi số Menu - Mobile Accordion */}
+                        <div className="space-y-1">
+                            <button
+                                onClick={() => setDigitalMenuOpen(!digitalMenuOpen)}
+                                className="w-full flex items-center justify-between rounded-md px-4 py-3 text-base font-medium transition-colors text-gray-700 hover:bg-gray-50 hover:text-blue-600"
+                            >
+                                <span>Chuyển đổi số</span>
+                                {digitalMenuOpen ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                            </button>
+                            {digitalMenuOpen && (
+                                <div className="ml-4 space-y-1 border-l-2 border-gray-100 pl-2">
+                                    <a
+                                        href="https://khoduoc.nvdcantho.com/"
+                                        className="block rounded-md px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-blue-600"
+                                    >
+                                        Dashboard Sử dụng thuốc
                                     </a>
                                 </div>
                             )}
@@ -406,6 +461,7 @@ export default function Navbar() {
                                 </div>
                             )}
                         </div>
+
                     </div>
 
                     {/* Work Schedule Link - Mobile (Only for Phòng Nghiệp vụ Dược or ADMIN) */}

@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Send, Loader2, UploadCloud } from 'lucide-react';
-import { submitSignedReport } from '@/lib/actions/bao-cao-co-so-kcb';
 import { useRouter } from 'next/navigation';
 import {
     Dialog,
@@ -46,7 +45,11 @@ export default function SubmitReportButton({ reportId }: SubmitReportButtonProps
             formData.append('baoCaoId', reportId);
             formData.append('file', file);
 
-            const result = await submitSignedReport(formData);
+            const response = await fetch('/api/bao-cao/ksdb/medical/submit', {
+                method: 'POST',
+                body: formData,
+            });
+            const result = await response.json();
 
             if (result.success) {
                 setOpen(false);

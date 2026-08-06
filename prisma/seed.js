@@ -1,16 +1,10 @@
 const { PrismaClient } = require('@prisma/client')
 const bcrypt = require('bcryptjs')
 
-const prisma = new PrismaClient({
-    datasources: {
-        db: {
-            url: process.env.DATABASE_URL || 'postgresql://postgres:123456@localhost:5433/webnvd_db',
-        },
-    },
-})
+const prisma = new PrismaClient()
 
 async function main() {
-    const hashedPassword = await bcrypt.hash('admin123', 10)
+    const hashedPassword = await bcrypt.hash('NvdReset@2026!', 10)
 
     // 1. Create Admin Unit
     const adminUnit = await prisma.donVi.upsert({

@@ -4,6 +4,7 @@ import { useFormStatus } from 'react-dom';
 import { useActionState } from 'react';
 import { createBaoCaoGiaTriThuoc } from '@/lib/actions/bao-cao';
 import { useEffect, useRef } from 'react';
+import GiaTriThuocMoneyInput from './GiaTriThuocMoneyInput';
 
 const initialState = {
     message: '',
@@ -122,14 +123,7 @@ export default function BaoCaoGiaTriThuocForm({ donViTen }: { donViTen?: string 
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Tổng giá trị sử dụng thuốc <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="tongGiaTriSuDung"
-                                min="0"
-                                defaultValue="0"
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="tongGiaTriSuDung" resetSignal={state?.success} />
                         </div>
 
                         {/* Brand-name Medicine */}
@@ -137,14 +131,7 @@ export default function BaoCaoGiaTriThuocForm({ donViTen }: { donViTen?: string 
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Thuốc biệt dược gốc <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="thuocBietDuocGoc"
-                                min="0"
-                                defaultValue="0"
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="thuocBietDuocGoc" resetSignal={state?.success} />
                         </div>
 
                         {/* Generic Medicine */}
@@ -152,14 +139,7 @@ export default function BaoCaoGiaTriThuocForm({ donViTen }: { donViTen?: string 
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Thuốc generic <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="thuocGeneric"
-                                min="0"
-                                defaultValue="0"
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="thuocGeneric" resetSignal={state?.success} />
                         </div>
 
                         {/* Herbal Medicine */}
@@ -167,14 +147,7 @@ export default function BaoCaoGiaTriThuocForm({ donViTen }: { donViTen?: string 
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Thuốc dược liệu <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="thuocDuocLieu"
-                                min="0"
-                                defaultValue="0"
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="thuocDuocLieu" resetSignal={state?.success} />
                         </div>
 
                         {/* Antibiotic */}
@@ -182,14 +155,7 @@ export default function BaoCaoGiaTriThuocForm({ donViTen }: { donViTen?: string 
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Kháng sinh <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="khangSinh"
-                                min="0"
-                                defaultValue="0"
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="khangSinh" resetSignal={state?.success} />
                         </div>
 
                         {/* Vaccine */}
@@ -197,14 +163,7 @@ export default function BaoCaoGiaTriThuocForm({ donViTen }: { donViTen?: string 
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Vắc xin <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="vacXin"
-                                min="0"
-                                defaultValue="0"
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="vacXin" resetSignal={state?.success} />
                         </div>
 
                         {/* Biological Product */}
@@ -212,14 +171,7 @@ export default function BaoCaoGiaTriThuocForm({ donViTen }: { donViTen?: string 
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Sinh phẩm <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="sinhPham"
-                                min="0"
-                                defaultValue="0"
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="sinhPham" resetSignal={state?.success} />
                         </div>
 
                         {/* Radioactive Medicine */}
@@ -227,14 +179,7 @@ export default function BaoCaoGiaTriThuocForm({ donViTen }: { donViTen?: string 
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Thuốc phóng xạ và hợp chất đánh dấu <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="thuocPhongXa"
-                                min="0"
-                                defaultValue="0"
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="thuocPhongXa" resetSignal={state?.success} />
                         </div>
 
                         {/* Health Insurance Medicine */}
@@ -242,14 +187,7 @@ export default function BaoCaoGiaTriThuocForm({ donViTen }: { donViTen?: string 
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Giá trị sử dụng thuốc BHYT <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="giaTriBHYT"
-                                min="0"
-                                defaultValue="0"
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="giaTriBHYT" resetSignal={state?.success} />
                         </div>
 
                         {/* Aid Medicine */}
@@ -257,14 +195,7 @@ export default function BaoCaoGiaTriThuocForm({ donViTen }: { donViTen?: string 
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Giá trị thuốc được viện trợ, viện trợ nhân đạo <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="giaTriVienTro"
-                                min="0"
-                                defaultValue="0"
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="giaTriVienTro" resetSignal={state?.success} />
                         </div>
                     </div>
                 </div>

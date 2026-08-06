@@ -28,6 +28,8 @@ type Props = {
     onPrevious: () => void;
 };
 
+let stepMedicineRowCounter = 0;
+
 export default function Step2MedicineInventory({ initialData, onNext, onPrevious }: Props) {
     const [rows, setRows] = useState<MedicineRow[]>(
         initialData && initialData.length > 0
@@ -36,8 +38,9 @@ export default function Step2MedicineInventory({ initialData, onNext, onPrevious
     );
 
     function createEmptyRow(stt: number): MedicineRow {
+        stepMedicineRowCounter += 1;
         return {
-            id: Math.random().toString(36).substr(2, 9),
+            id: `step-medicine-row-${stepMedicineRowCounter}`,
             stt,
             hoatChat: '',
             tenThuoc: '',
@@ -124,8 +127,8 @@ export default function Step2MedicineInventory({ initialData, onNext, onPrevious
                     <thead className="bg-gray-50">
                         <tr>
                             <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">STT</th>
-                            <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Hoạt chất</th>
                             <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Tên thuốc</th>
+                            <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Thành phần, Nồng độ/Hàm lượng</th>
                             <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Dạng bào chế</th>
                             <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Nồng độ/Hàm lượng</th>
                             <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Quy cách đóng gói</th>
@@ -145,16 +148,16 @@ export default function Step2MedicineInventory({ initialData, onNext, onPrevious
                                 <td className="px-3 py-2 text-center">{row.stt}</td>
                                 <td className="px-3 py-2">
                                     <Input
-                                        value={row.hoatChat}
-                                        onChange={(e) => updateRow(row.id, 'hoatChat', e.target.value)}
+                                        value={row.tenThuoc}
+                                        onChange={(e) => updateRow(row.id, 'tenThuoc', e.target.value)}
                                         className="min-w-[150px]"
                                     />
                                 </td>
                                 <td className="px-3 py-2">
                                     <Input
-                                        value={row.tenThuoc}
-                                        onChange={(e) => updateRow(row.id, 'tenThuoc', e.target.value)}
-                                        className="min-w-[150px]"
+                                        value={row.hoatChat}
+                                        onChange={(e) => updateRow(row.id, 'hoatChat', e.target.value)}
+                                        className="min-w-[180px]"
                                     />
                                 </td>
                                 <td className="px-3 py-2">

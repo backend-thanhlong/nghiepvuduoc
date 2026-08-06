@@ -26,6 +26,10 @@ export async function getSoDoToChuc() {
  * Get the latest SoDoToChuc entry (for public page)
  */
 export async function getLatestSoDoToChuc() {
+    if (!process.env.DATABASE_URL) {
+        return { success: false, data: null, error: 'DATABASE_URL is not configured' };
+    }
+
     try {
         const entry = await prisma.soDoToChuc.findFirst({
             orderBy: {

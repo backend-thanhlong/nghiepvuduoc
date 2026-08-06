@@ -117,16 +117,15 @@ export default function AdminReportActions({ reportId, trangThaiDuyet, isAdmin }
                 <Button
                     onClick={handleApprove}
                     disabled={isLoading}
-                    size="sm"
+                    size="icon-sm"
                     className="bg-green-600 hover:bg-green-700 text-white"
+                    aria-label="Duyệt báo cáo"
+                    title="Duyệt báo cáo"
                 >
                     {isLoading ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                        <>
-                            <Check className="h-4 w-4 mr-1" />
-                            Đồng ý
-                        </>
+                        <Check className="h-4 w-4" />
                     )}
                 </Button>
             )}
@@ -137,11 +136,12 @@ export default function AdminReportActions({ reportId, trangThaiDuyet, isAdmin }
                     <Button
                         onClick={() => setIsRejectDialogOpen(true)}
                         disabled={isLoading}
-                        size="sm"
+                        size="icon-sm"
                         variant="destructive"
+                        aria-label="Từ chối báo cáo"
+                        title="Từ chối báo cáo"
                     >
-                        <X className="h-4 w-4 mr-1" />
-                        Từ chối
+                        <X className="h-4 w-4" />
                     </Button>
 
                     {/* Reject Dialog */}
@@ -200,24 +200,26 @@ export default function AdminReportActions({ reportId, trangThaiDuyet, isAdmin }
             <Button
                 onClick={handleViewMedicineData}
                 disabled={isLoading}
-                size="sm"
+                size="icon-sm"
                 variant="outline"
                 className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                aria-label="Xem dữ liệu thuốc"
+                title="Xem dữ liệu thuốc"
             >
-                <Eye className="h-4 w-4 mr-1" />
-                Xem
+                <Eye className="h-4 w-4" />
             </Button>
 
             {/* Delete Button - Always visible for admin */}
             <Button
                 onClick={() => setIsDeleteDialogOpen(true)}
                 disabled={isLoading}
-                size="sm"
+                size="icon-sm"
                 variant="outline"
                 className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                aria-label="Xóa báo cáo"
+                title="Xóa báo cáo"
             >
-                <Trash2 className="h-4 w-4 mr-1" />
-                Xóa
+                <Trash2 className="h-4 w-4" />
             </Button>
 
             {/* Delete Confirmation Dialog */}

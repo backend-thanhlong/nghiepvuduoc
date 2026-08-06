@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
-import { format, startOfWeek, endOfWeek, eachDayOfInterval, isSameDay, addWeeks, subWeeks, isWithinInterval } from 'date-fns';
+import { useState, useEffect } from 'react';
+import { format, startOfWeek, endOfWeek, eachDayOfInterval, isSameDay, addWeeks, subWeeks } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Plus, MapPin, Users, Calendar as CalendarIcon, Filter } from 'lucide-react';
@@ -22,26 +22,32 @@ import {
 } from "@/components/ui/select";
 import ScheduleForm from './ScheduleForm';
 import { deleteLichLamViec, getDonViPNVDuoc } from '@/lib/actions/lich-lam-viec';
-import { useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 interface ScheduleCalendarProps {
     events: any[];
     selectedUnitId?: string;
+    initialCalendarDate: {
+        year: number;
+        month: number;
+        day: number;
+    };
+    isAdmin: boolean;
 }
 
-export default function ScheduleCalendar({ events, selectedUnitId }: ScheduleCalendarProps) {
-    const { data: session } = useSession();
+function createCalendarDate(parts: { year: number; month: number; day: number }) {
+    return new Date(parts.year, parts.month - 1, parts.day, 12, 0, 0, 0);
+}
+
+export default function ScheduleCalendar({ events, selectedUnitId, initialCalendarDate, isAdmin }: ScheduleCalendarProps) {
     const router = useRouter();
     const searchParams = useSearchParams();
-    const [currentDate, setCurrentDate] = useState(new Date());
+    const [currentDate, setCurrentDate] = useState(() => createCalendarDate(initialCalendarDate));
+    const [todayDate, setTodayDate] = useState(() => createCalendarDate(initialCalendarDate));
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [selectedEvent, setSelectedEvent] = useState<any>(null);
     const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
     const [units, setUnits] = useState<any[]>([]);
-
-    // @ts-ignore
-    const isAdmin = session?.user?.role === 'ADMIN';
 
     // Fetch units for Admin filter
     useEffect(() => {
@@ -66,7 +72,11 @@ export default function ScheduleCalendar({ events, selectedUnitId }: ScheduleCal
 
     const handlePreviousWeek = () => setCurrentDate(subWeeks(currentDate, 1));
     const handleNextWeek = () => setCurrentDate(addWeeks(currentDate, 1));
-    const handleToday = () => setCurrentDate(new Date());
+    const handleToday = () => {
+        const now = new Date();
+        setCurrentDate(now);
+        setTodayDate(now);
+    };
 
     const handleCreateClick = (date?: Date) => {
         setSelectedEvent(null);
@@ -136,7 +146,7 @@ export default function ScheduleCalendar({ events, selectedUnitId }: ScheduleCal
             {/* Calendar Grid */}
             <div className="grid grid-cols-7 flex-1 divide-x divide-gray-100 min-h-[600px] overflow-x-auto">
                 {weekDays.map((day) => {
-                    const isToday = isSameDay(day, new Date());
+                    const isToday = isSameDay(day, todayDate);
                     const dayEvents = events.filter(event =>
                         isSameDay(new Date(event.batDau), day)
                     );

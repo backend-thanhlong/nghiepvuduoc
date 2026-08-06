@@ -5,6 +5,10 @@ import { auth } from '@/auth';
 import { revalidatePath } from 'next/cache';
 
 export async function getBaoCaoQuiDinhByType(loaiBaoCao: string) {
+    if (!process.env.DATABASE_URL) {
+        return { success: false, data: null, error: 'DATABASE_URL is not configured' };
+    }
+
     try {
         const baoCao = await prisma.baoCaoQuiDinh.findFirst({
             where: { loaiBaoCao },

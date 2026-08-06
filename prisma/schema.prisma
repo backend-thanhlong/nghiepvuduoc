@@ -28,6 +28,7 @@ model DonVi {
   baoCaoGiaTriThuoc     BaoCaoGiaTriThuoc[]
   baoCaoThuocTrongNuoc  BaoCaoThuocTrongNuoc[]
   baoCaoHeThongCungUng  BaoCaoHeThongCungUng[]
+  baoCaoChatLuongThuocNguyenLieu BaoCaoChatLuongThuocNguyenLieu[]
   lichLamViec           LichLamViec[]
 }
 
@@ -124,12 +125,12 @@ model ThuocTonKho {
   nongDoHamLuong          String
   quyCachDongGoi          String
   donViTinh               String
-  tonKhoKyTruoc           BigInt   @default(0)
-  nhapTrongKy             BigInt   @default(0)
-  tongSo                  BigInt   @default(0)
-  xuatTrongKy             BigInt   @default(0)
-  haoHut                  BigInt   @default(0)
-  tonKhoCuoiKy            BigInt   @default(0)
+  tonKhoKyTruoc           Decimal  @default(0) @db.Decimal(20, 2)
+  nhapTrongKy             Decimal  @default(0) @db.Decimal(20, 2)
+  tongSo                  Decimal  @default(0) @db.Decimal(20, 2)
+  xuatTrongKy             Decimal  @default(0) @db.Decimal(20, 2)
+  haoHut                  Decimal  @default(0) @db.Decimal(20, 2)
+  tonKhoCuoiKy            Decimal  @default(0) @db.Decimal(20, 2)
   
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
@@ -159,6 +160,17 @@ model ThongTinLienHe {
   noiDung   String   @db.Text
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model HomePageCard {
+  id             String   @id @default(cuid())
+  tieuDe         String
+  moTa           String   @db.Text
+  nhanNhom       String
+  link           String
+  thuTuHienThi   Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
 
 model BaoCaoNhanLucDLS {
@@ -205,17 +217,17 @@ model BaoCaoGiaTriThuoc {
   tuNgay              DateTime // From date
   denNgay             DateTime // To date
   
-  // Medicine values (using BigInt for large monetary values)
-  tongGiaTriSuDung    BigInt   @default(0) // Total value of used medicine
-  thuocBietDuocGoc    BigInt   @default(0) // Brand-name medicine value
-  thuocGeneric        BigInt   @default(0) // Generic medicine value
-  thuocDuocLieu       BigInt   @default(0) // Herbal medicine value
-  khangSinh           BigInt   @default(0) // Antibiotic value
-  vacXin              BigInt   @default(0) // Vaccine value
-  sinhPham            BigInt   @default(0) // Biological product value
-  thuocPhongXa        BigInt   @default(0) // Radioactive medicine and tracer value
-  giaTriBHYT          BigInt   @default(0) // Health insurance medicine value
-  giaTriVienTro       BigInt   @default(0) // Aid and humanitarian aid medicine value
+  // Medicine values
+  tongGiaTriSuDung    Decimal  @default(0) @db.Decimal(20, 2) // Total value of used medicine
+  thuocBietDuocGoc    Decimal  @default(0) @db.Decimal(20, 2) // Brand-name medicine value
+  thuocGeneric        Decimal  @default(0) @db.Decimal(20, 2) // Generic medicine value
+  thuocDuocLieu       Decimal  @default(0) @db.Decimal(20, 2) // Herbal medicine value
+  khangSinh           Decimal  @default(0) @db.Decimal(20, 2) // Antibiotic value
+  vacXin              Decimal  @default(0) @db.Decimal(20, 2) // Vaccine value
+  sinhPham            Decimal  @default(0) @db.Decimal(20, 2) // Biological product value
+  thuocPhongXa        Decimal  @default(0) @db.Decimal(20, 2) // Radioactive medicine and tracer value
+  giaTriBHYT          Decimal  @default(0) @db.Decimal(20, 2) // Health insurance medicine value
+  giaTriVienTro       Decimal  @default(0) @db.Decimal(20, 2) // Aid and humanitarian aid medicine value
   
   // File attachment
   tepDinhKem          String?  // File name in MinIO (optional)
@@ -248,9 +260,9 @@ model BaoCaoThuocTrongNuoc {
   soLuongThuocTrongNuocTrungThau  Int      @default(0) // Domestic winning bid medicines
   tyLeMathangThuocTrongNuoc       Float    @default(0) // Calculated: domestic/total * 100
   
-  // Value metrics (using BigInt for large monetary values)
-  tongSoTienThuoc                 BigInt   @default(0) // Total medicine value at facility
-  tongSoTienThuocTrongNuoc        BigInt   @default(0) // Domestic medicine value at facility
+  // Value metrics
+  tongSoTienThuoc                 Decimal  @default(0) @db.Decimal(20, 2) // Total medicine value at facility
+  tongSoTienThuocTrongNuoc        Decimal  @default(0) @db.Decimal(20, 2) // Domestic medicine value at facility
   tyLeGiaTriThuocTrongNuoc        Float    @default(0) // Calculated: domestic value/total value * 100
   
   // File attachment
@@ -307,6 +319,31 @@ model BaoCaoHeThongCungUng {
   lyDoTuChoi                      String?  // Rejection reason (if rejected)
   ngayDuyet                       DateTime? // Approval/rejection date
   
+  createdAt                       DateTime @default(now())
+  updatedAt                       DateTime @updatedAt
+}
+
+model BaoCaoChatLuongThuocNguyenLieu {
+  id                              String   @id @default(cuid())
+  donViId                         String
+  donVi                           DonVi    @relation(fields: [donViId], references: [id])
+
+  // Report period
+  kyBaoCao                        String   // "KY_1" (6 months) or "KY_2" (1 year)
+  tuNgay                          DateTime // From date
+  denNgay                         DateTime // To date
+
+  // Fixed reporting matrix stored as JSON
+  duLieu                          Json
+
+  // Report status: DRAFT = completed but not submitted, SUBMITTED = submitted to admin
+  trangThai                       String   @default("DRAFT") // "DRAFT" or "SUBMITTED"
+
+  // Admin approval status: PENDING, APPROVED, REJECTED
+  trangThaiDuyet                  String   @default("PENDING") // "PENDING", "APPROVED", or "REJECTED"
+  lyDoTuChoi                      String?  // Rejection reason (if rejected)
+  ngayDuyet                       DateTime? // Approval/rejection date
+
   createdAt                       DateTime @default(now())
   updatedAt                       DateTime @updatedAt
 }

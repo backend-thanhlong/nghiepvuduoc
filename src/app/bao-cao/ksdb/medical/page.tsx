@@ -3,19 +3,143 @@ import { prisma } from '@/lib/prisma';
 import BaoCaoCoSoKCBForm from '@/components/BaoCaoCoSoKCBForm';
 import AdminReportActions from '@/components/AdminReportActions';
 import ExportExcelButton from '@/components/ExportExcelButton';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { format } from 'date-fns';
-import { FileText, Download, Building2, Calendar, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import { formatVietnameseDate } from '@/lib/utils/date-server';
+import { FileText, Download, Building2, Calendar, CheckCircle2, XCircle, Clock, Printer, BarChart3 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import SubmitReportButton from '@/components/SubmitReportButton';
 import UserReportActions from '@/components/UserReportActions';
+import type { Prisma } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
 
-export default async function BaoCaoCoSoKCBPage() {
+type MedicalReportFilterSearchParams = {
+    q?: string;
+    kyBaoCao?: string;
+    trangThaiDuyet?: string;
+    tuNgay?: string;
+    denNgay?: string;
+};
+
+type BaoCaoCoSoKCBPageProps = {
+    searchParams?: Promise<MedicalReportFilterSearchParams>;
+};
+
+type MedicalReportFilters = {
+    q: string;
+    kyBaoCao: 'ALL' | 'KY_1' | 'KY_2';
+    trangThaiDuyet: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED';
+    tuNgay: string;
+    denNgay: string;
+    tuNgayDate: Date | null;
+    denNgayDate: Date | null;
+    isActive: boolean;
+};
+
+function normalizeTextParam(value: string | undefined) {
+    return (value ?? '').trim();
+}
+
+function normalizeKyBaoCao(value: string | undefined): MedicalReportFilters['kyBaoCao'] {
+    if (value === 'KY_1' || value === 'KY_2') return value;
+    return 'ALL';
+}
+
+function normalizeTrangThaiDuyet(value: string | undefined): MedicalReportFilters['trangThaiDuyet'] {
+    if (value === 'PENDING' || value === 'APPROVED' || value === 'REJECTED') return value;
+    return 'ALL';
+}
+
+function getKyBaoCaoLabel(value: string) {
+    if (value === 'KY_1') return 'Kỳ 1';
+    if (value === 'KY_2') return 'Kỳ 2';
+    return value;
+}
+
+function parseDateParam(value: string | undefined, endOfDay = false) {
+    const normalized = normalizeTextParam(value);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) {
+        return { value: '', date: null };
+    }
+
+    const date = new Date(`${normalized}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
+    if (Number.isNaN(date.getTime())) {
+        return { value: '', date: null };
+    }
+
+    return { value: normalized, date };
+}
+
+function normalizeFilters(searchParams?: MedicalReportFilterSearchParams): MedicalReportFilters {
+    const startDate = parseDateParam(searchParams?.tuNgay);
+    const endDate = parseDateParam(searchParams?.denNgay, true);
+    const filters = {
+        q: normalizeTextParam(searchParams?.q),
+        kyBaoCao: normalizeKyBaoCao(searchParams?.kyBaoCao),
+        trangThaiDuyet: normalizeTrangThaiDuyet(searchParams?.trangThaiDuyet),
+        tuNgay: startDate.value,
+        denNgay: endDate.value,
+        tuNgayDate: startDate.date,
+        denNgayDate: endDate.date,
+    };
+
+    return {
+        ...filters,
+        isActive: Boolean(
+            filters.q ||
+            filters.kyBaoCao !== 'ALL' ||
+            filters.trangThaiDuyet !== 'ALL' ||
+            filters.tuNgay ||
+            filters.denNgay
+        ),
+    };
+}
+
+function buildMedicalReportWhere(
+    role: string,
+    donViId: string,
+    filters: MedicalReportFilters
+): Prisma.BaoCaoCoSoKCBWhereInput {
+    const where: Prisma.BaoCaoCoSoKCBWhereInput = role === 'ADMIN'
+        ? { trangThai: 'SUBMITTED' }
+        : { donViId };
+
+    if (filters.q) {
+        where.OR = [
+            { tenCoSo: { contains: filters.q, mode: 'insensitive' } },
+            { soVanBan: { contains: filters.q, mode: 'insensitive' } },
+            { donVi: { tenDonVi: { contains: filters.q, mode: 'insensitive' } } },
+        ];
+    }
+
+    if (filters.kyBaoCao !== 'ALL') {
+        where.kyBaoCao = filters.kyBaoCao;
+    }
+
+    if (filters.trangThaiDuyet !== 'ALL') {
+        where.trangThaiDuyet = filters.trangThaiDuyet;
+    }
+
+    if (filters.tuNgayDate) {
+        where.denNgay = { gte: filters.tuNgayDate };
+    }
+
+    if (filters.denNgayDate) {
+        where.tuNgay = { lte: filters.denNgayDate };
+    }
+
+    return where;
+}
+
+export default async function BaoCaoCoSoKCBPage({ searchParams }: BaoCaoCoSoKCBPageProps) {
     try {
         console.log('[BaoCaoCoSoKCBPage] Starting page render...');
 
+        const resolvedSearchParams = await searchParams;
+        const filters = normalizeFilters(resolvedSearchParams);
         const session = await auth();
         console.log('[BaoCaoCoSoKCBPage] Session:', {
             userId: session?.user?.id,
@@ -36,9 +160,7 @@ export default async function BaoCaoCoSoKCBPage() {
         console.log('[BaoCaoCoSoKCBPage] User unit:', userDonVi?.tenDonVi);
 
         // Get existing reports - Admin sees SUBMITTED reports, User sees all their own
-        const where = session.user.role === 'ADMIN'
-            ? { trangThai: 'SUBMITTED' }
-            : { donViId: session.user.donViId };
+        const where = buildMedicalReportWhere(session.user.role, session.user.donViId, filters);
 
         console.log('[BaoCaoCoSoKCBPage] Fetching reports with filter:', where);
         const reports = await prisma.baoCaoCoSoKCB.findMany({
@@ -71,6 +193,14 @@ export default async function BaoCaoCoSoKCBPage() {
                                 : 'Tạo và quản lý báo cáo của đơn vị'}
                         </p>
                     </div>
+                    {session.user.role === 'ADMIN' && (
+                        <Button asChild>
+                            <Link href="/bao-cao/ksdb/medical/tong-hop">
+                                <BarChart3 className="h-4 w-4" />
+                                Tổng hợp số liệu
+                            </Link>
+                        </Button>
+                    )}
                 </div>
 
                 {/* Admin Status Cards */}
@@ -142,6 +272,106 @@ export default async function BaoCaoCoSoKCBPage() {
                     </Card>
                 )}
 
+                {/* Report Filters */}
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Bộ lọc báo cáo</CardTitle>
+                        <CardDescription>
+                            Lọc danh sách theo từ khóa, kỳ báo cáo, trạng thái duyệt và khoảng ngày báo cáo.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <form className="grid gap-4 lg:grid-cols-[minmax(220px,1.4fr)_minmax(150px,0.8fr)_minmax(170px,0.9fr)_minmax(150px,0.8fr)_minmax(150px,0.8fr)_auto] lg:items-end">
+                            <div>
+                                <label htmlFor="q" className="block text-sm font-medium text-gray-700">
+                                    Từ khóa
+                                </label>
+                                <input
+                                    id="q"
+                                    name="q"
+                                    type="search"
+                                    defaultValue={filters.q}
+                                    placeholder="Đơn vị, cơ sở, số văn bản"
+                                    className="mt-1 h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                                />
+                            </div>
+
+                            <div>
+                                <label htmlFor="kyBaoCao" className="block text-sm font-medium text-gray-700">
+                                    Kỳ báo cáo
+                                </label>
+                                <select
+                                    id="kyBaoCao"
+                                    name="kyBaoCao"
+                                    defaultValue={filters.kyBaoCao}
+                                    className="mt-1 h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                                >
+                                    <option value="ALL">Tất cả</option>
+                                    <option value="KY_1">Kỳ 1</option>
+                                    <option value="KY_2">Kỳ 2</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label htmlFor="trangThaiDuyet" className="block text-sm font-medium text-gray-700">
+                                    Trạng thái duyệt
+                                </label>
+                                <select
+                                    id="trangThaiDuyet"
+                                    name="trangThaiDuyet"
+                                    defaultValue={filters.trangThaiDuyet}
+                                    className="mt-1 h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                                >
+                                    <option value="ALL">Tất cả</option>
+                                    <option value="PENDING">Chờ duyệt</option>
+                                    <option value="APPROVED">Đã duyệt</option>
+                                    <option value="REJECTED">Đã từ chối</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label htmlFor="tuNgay" className="block text-sm font-medium text-gray-700">
+                                    Từ ngày
+                                </label>
+                                <input
+                                    id="tuNgay"
+                                    name="tuNgay"
+                                    type="date"
+                                    defaultValue={filters.tuNgay}
+                                    className="mt-1 h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                                />
+                            </div>
+
+                            <div>
+                                <label htmlFor="denNgay" className="block text-sm font-medium text-gray-700">
+                                    Đến ngày
+                                </label>
+                                <input
+                                    id="denNgay"
+                                    name="denNgay"
+                                    type="date"
+                                    defaultValue={filters.denNgay}
+                                    className="mt-1 h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                                />
+                            </div>
+
+                            <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
+                                <Button type="submit" className="h-10 w-full">
+                                    Lọc
+                                </Button>
+                                <Button variant="outline" asChild className="h-10 w-full">
+                                    <Link href="/bao-cao/ksdb/medical">Xóa lọc</Link>
+                                </Button>
+                            </div>
+                        </form>
+                        {filters.isActive && (
+                            <div className="mt-4 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800">
+                                Đang áp dụng bộ lọc
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+
                 {/* Reports List */}
                 <Card>
                     <CardHeader>
@@ -149,7 +379,7 @@ export default async function BaoCaoCoSoKCBPage() {
                             {session.user.role === 'ADMIN' ? 'Danh sách báo cáo đã nộp' : 'Báo cáo của bạn'}
                         </CardTitle>
                         <CardDescription>
-                            {reports.length} báo cáo
+                            {reports.length} báo cáo{filters.isActive ? ' phù hợp với bộ lọc' : ''}
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -158,6 +388,9 @@ export default async function BaoCaoCoSoKCBPage() {
                             <table className="w-full">
                                 <thead>
                                     <tr className="border-b border-gray-200 bg-gray-50">
+                                        <th className="px-4 py-3 text-center text-xs font-medium uppercase tracking-wider text-gray-700">
+                                            STT
+                                        </th>
                                         <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
                                             <div className="flex items-center gap-2">
                                                 <Building2 className="h-4 w-4" />
@@ -174,6 +407,9 @@ export default async function BaoCaoCoSoKCBPage() {
                                             </div>
                                         </th>
                                         <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
+                                            Thời gian báo cáo
+                                        </th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
                                             Trạng thái
                                         </th>
                                         <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
@@ -185,8 +421,11 @@ export default async function BaoCaoCoSoKCBPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-200 bg-white">
-                                    {reports.map((report: typeof reports[0]) => (
+                                    {reports.map((report: typeof reports[0], index: number) => (
                                         <tr key={report.id} className="hover:bg-gray-50 transition-colors">
+                                            <td className="px-4 py-4 text-center text-sm font-medium text-gray-700">
+                                                {index + 1}
+                                            </td>
                                             <td className="px-4 py-4">
                                                 <div className="font-medium text-gray-900">{report.donVi?.tenDonVi}</div>
                                             </td>
@@ -194,8 +433,13 @@ export default async function BaoCaoCoSoKCBPage() {
                                                 <div className="text-sm text-gray-900">{report.tenCoSo}</div>
                                             </td>
                                             <td className="px-4 py-4">
+                                                <div className="text-sm font-medium text-gray-900">
+                                                    {getKyBaoCaoLabel(report.kyBaoCao)}
+                                                </div>
+                                            </td>
+                                            <td className="px-4 py-4">
                                                 <div className="text-sm text-gray-600 whitespace-nowrap" suppressHydrationWarning>
-                                                    {format(new Date(report.tuNgay), 'dd/MM/yyyy')} - {format(new Date(report.denNgay), 'dd/MM/yyyy')}
+                                                    {formatVietnameseDate(report.tuNgay)} - {formatVietnameseDate(report.denNgay)}
                                                 </div>
                                             </td>
                                             <td className="px-4 py-4">
@@ -263,25 +507,39 @@ export default async function BaoCaoCoSoKCBPage() {
                                                                 href={report.pdfUrl}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
-                                                                className="inline-flex items-center gap-1.5 rounded-md bg-blue-100 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-200 transition-colors"
+                                                                className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors"
+                                                                aria-label="Tải PDF"
+                                                                title="Tải PDF"
                                                             >
                                                                 <Download className="h-4 w-4" />
-                                                                Tải PDF
                                                             </a>
                                                         )}
+                                                        <Link
+                                                            href={`/bao-cao/ksdb/medical/in/${report.id}`}
+                                                            className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+                                                            aria-label="In báo cáo"
+                                                            title="In báo cáo"
+                                                        >
+                                                            <Printer className="h-4 w-4" />
+                                                        </Link>
                                                         {report.signed && report.nguoiKy && (
-                                                            <span className="inline-flex items-center gap-1.5 text-sm text-gray-600 bg-gray-100 px-3 py-1.5 rounded-md">
+                                                            <span
+                                                                className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-gray-100 text-gray-600"
+                                                                aria-label={`Người ký: ${report.nguoiKy}`}
+                                                                title={`Người ký: ${report.nguoiKy}`}
+                                                            >
                                                                 <FileText className="h-4 w-4" />
-                                                                {report.nguoiKy}
                                                             </span>
                                                         )}
                                                     </div>
 
-                                                    {/* Submit Button for Draft Reports (User Only) */}
-                                                    {session.user.role !== 'ADMIN' && report.trangThai === 'DRAFT' && (
+                                                    {/* User Actions */}
+                                                    {session.user.role !== 'ADMIN' && (
                                                         <div className="border-t border-gray-100 pt-2 space-y-2">
-                                                            <UserReportActions reportId={report.id} />
-                                                            <SubmitReportButton reportId={report.id} />
+                                                            <UserReportActions reportId={report.id} trangThai={report.trangThai} />
+                                                            {report.trangThai === 'DRAFT' && (
+                                                                <SubmitReportButton reportId={report.id} />
+                                                            )}
                                                         </div>
                                                     )}
 
@@ -301,14 +559,18 @@ export default async function BaoCaoCoSoKCBPage() {
                                     ))}
                                     {reports.length === 0 && (
                                         <tr>
-                                            <td colSpan={6} className="px-4 py-12 text-center">
+                                            <td colSpan={8} className="px-4 py-12 text-center">
                                                 <div className="flex flex-col items-center gap-2 text-gray-500">
                                                     <FileText className="h-12 w-12 text-gray-300" />
-                                                    <p className="text-sm font-medium">Chưa có báo cáo nào</p>
+                                                    <p className="text-sm font-medium">
+                                                        {filters.isActive ? 'Không có báo cáo phù hợp với bộ lọc' : 'Chưa có báo cáo nào'}
+                                                    </p>
                                                     <p className="text-xs">
-                                                        {session.user.role === 'ADMIN'
-                                                            ? 'Các đơn vị chưa nộp báo cáo'
-                                                            : 'Bắt đầu tạo báo cáo mới ở trên'}
+                                                        {filters.isActive
+                                                            ? 'Thử điều chỉnh hoặc xóa bộ lọc hiện tại'
+                                                            : session.user.role === 'ADMIN'
+                                                                ? 'Các đơn vị chưa nộp báo cáo'
+                                                                : 'Bắt đầu tạo báo cáo mới ở trên'}
                                                     </p>
                                                 </div>
                                             </td>
@@ -334,11 +596,17 @@ export default async function BaoCaoCoSoKCBPage() {
                                     </div>
 
                                     {/* Report Period */}
-                                    <div className="mb-3">
+                                    <div className="mb-3 space-y-2">
+                                        <div className="flex items-center gap-2 text-sm">
+                                            <FileText className="h-4 w-4 text-gray-500" />
+                                            <span className="font-medium text-gray-900">
+                                                {getKyBaoCaoLabel(report.kyBaoCao)}
+                                            </span>
+                                        </div>
                                         <div className="flex items-center gap-2 text-sm">
                                             <Calendar className="h-4 w-4 text-gray-500" />
                                             <span className="text-gray-600" suppressHydrationWarning>
-                                                {format(new Date(report.tuNgay), 'dd/MM/yyyy')} - {format(new Date(report.denNgay), 'dd/MM/yyyy')}
+                                                {formatVietnameseDate(report.tuNgay)} - {formatVietnameseDate(report.denNgay)}
                                             </span>
                                         </div>
                                     </div>
@@ -399,34 +667,46 @@ export default async function BaoCaoCoSoKCBPage() {
                                     </div>
 
                                     {/* PDF & Signature */}
-                                    {(report.pdfUrl || (report.signed && report.nguoiKy)) && (
-                                        <div className="mb-3 flex flex-wrap gap-2">
-                                            {report.pdfUrl && (
-                                                <a
-                                                    href={report.pdfUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="inline-flex items-center gap-1.5 rounded-md bg-blue-100 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-200 transition-colors touch-target"
-                                                >
-                                                    <Download className="h-4 w-4" />
-                                                    Tải PDF
-                                                </a>
-                                            )}
-                                            {report.signed && report.nguoiKy && (
-                                                <span className="inline-flex items-center gap-1.5 text-sm text-gray-600 bg-gray-100 px-3 py-2 rounded-md">
-                                                    <FileText className="h-4 w-4" />
-                                                    {report.nguoiKy}
-                                                </span>
-                                            )}
-                                        </div>
-                                    )}
+                                    <div className="mb-3 flex flex-wrap gap-2">
+                                        {report.pdfUrl && (
+                                            <a
+                                                href={report.pdfUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors touch-target"
+                                                aria-label="Tải PDF"
+                                                title="Tải PDF"
+                                            >
+                                                <Download className="h-4 w-4" />
+                                            </a>
+                                        )}
+                                        <Link
+                                            href={`/bao-cao/ksdb/medical/in/${report.id}`}
+                                            className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors touch-target"
+                                            aria-label="In báo cáo"
+                                            title="In báo cáo"
+                                        >
+                                            <Printer className="h-4 w-4" />
+                                        </Link>
+                                        {report.signed && report.nguoiKy && (
+                                            <span
+                                                className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-gray-100 text-gray-600"
+                                                aria-label={`Người ký: ${report.nguoiKy}`}
+                                                title={`Người ký: ${report.nguoiKy}`}
+                                            >
+                                                <FileText className="h-4 w-4" />
+                                            </span>
+                                        )}
+                                    </div>
 
                                     {/* Actions */}
                                     <div className="pt-3 border-t border-gray-100 space-y-2">
-                                        {session.user.role !== 'ADMIN' && report.trangThai === 'DRAFT' && (
+                                        {session.user.role !== 'ADMIN' && (
                                             <>
-                                                <UserReportActions reportId={report.id} />
-                                                <SubmitReportButton reportId={report.id} />
+                                                <UserReportActions reportId={report.id} trangThai={report.trangThai} />
+                                                {report.trangThai === 'DRAFT' && (
+                                                    <SubmitReportButton reportId={report.id} />
+                                                )}
                                             </>
                                         )}
 
@@ -445,11 +725,15 @@ export default async function BaoCaoCoSoKCBPage() {
                             {reports.length === 0 && (
                                 <div className="flex flex-col items-center gap-3 py-12">
                                     <FileText className="h-16 w-16 text-gray-300" />
-                                    <p className="text-base font-medium text-gray-500">Chưa có báo cáo nào</p>
+                                    <p className="text-base font-medium text-gray-500">
+                                        {filters.isActive ? 'Không có báo cáo phù hợp với bộ lọc' : 'Chưa có báo cáo nào'}
+                                    </p>
                                     <p className="text-sm text-gray-400">
-                                        {session.user.role === 'ADMIN'
-                                            ? 'Các đơn vị chưa nộp báo cáo'
-                                            : 'Bắt đầu tạo báo cáo mới ở trên'}
+                                        {filters.isActive
+                                            ? 'Thử điều chỉnh hoặc xóa bộ lọc hiện tại'
+                                            : session.user.role === 'ADMIN'
+                                                ? 'Các đơn vị chưa nộp báo cáo'
+                                                : 'Bắt đầu tạo báo cáo mới ở trên'}
                                     </p>
                                 </div>
                             )}

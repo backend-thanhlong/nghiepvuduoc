@@ -9,22 +9,25 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Loader2, FileDown } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
+import { formatVietnameseDecimal, normalizeDecimalInput } from '@/lib/utils/medical-decimal';
 
 type MedicineInventoryItem = {
     stt: number;
     hoatChat: string;
     tenThuoc: string;
+    tenDuocChatGayNghien?: string | null;
+    soDangKyLuuHanh?: string | null;
     dangBaoChe: string;
     nongDoHamLuong: string;
     quyCachDongGoi: string;
     donViTinh: string;
-    tonKhoKyTruoc: bigint;
-    nhapTrongKy: bigint;
-    tongSo: bigint;
-    xuatTrongKy: bigint;
-    haoHut: bigint;
-    tonKhoCuoiKy: bigint;
+    tonKhoKyTruoc: bigint | number | string | { toString(): string };
+    nhapTrongKy: bigint | number | string | { toString(): string };
+    tongSo: bigint | number | string | { toString(): string };
+    xuatTrongKy: bigint | number | string | { toString(): string };
+    haoHut: bigint | number | string | { toString(): string };
+    tonKhoCuoiKy: bigint | number | string | { toString(): string };
 };
 
 type ViewMedicineDataDialogProps = {
@@ -34,6 +37,28 @@ type ViewMedicineDataDialogProps = {
     isLoading: boolean;
 };
 
+type ExcelCellValue = string | number;
+
+async function downloadWorkbook(workbook: ExcelJS.Workbook, fileName: string) {
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
+
+function toExcelNumber(value: unknown) {
+    return Number(normalizeDecimalInput(value));
+}
+
 export default function ViewMedicineDataDialog({
     open,
     onOpenChange,
@@ -41,60 +66,61 @@ export default function ViewMedicineDataDialog({
     isLoading
 }: ViewMedicineDataDialogProps) {
 
-    const handleExportExcel = () => {
+    const handleExportExcel = async () => {
         if (!medicineData || medicineData.length === 0) {
             alert('Không có dữ liệu để xuất');
             return;
         }
 
-        // Prepare data for Excel
-        const excelData = medicineData.map((item) => ({
+        const columns = [
+            { header: 'STT', width: 5 },
+            { header: 'Tên thuốc', width: 25 },
+            { header: 'Thành phần, Nồng độ/Hàm lượng', width: 32 },
+            { header: 'Tên dược chất gây nghiện, hướng thần, tiền chất', width: 42 },
+            { header: 'Số đăng ký lưu hành', width: 22 },
+            { header: 'Dạng bào chế', width: 15 },
+            { header: 'Nồng độ/Hàm lượng', width: 20 },
+            { header: 'Quy cách đóng gói', width: 20 },
+            { header: 'Đơn vị tính', width: 12 },
+            { header: 'Tồn kho kỳ trước', width: 18 },
+            { header: 'Nhập trong kỳ', width: 15 },
+            { header: 'Tổng số', width: 12 },
+            { header: 'Xuất trong kỳ', width: 15 },
+            { header: 'Hao hụt', width: 12 },
+            { header: 'Tồn kho cuối kỳ', width: 18 },
+        ];
+        const excelData: Array<Record<string, ExcelCellValue>> = medicineData.map((item) => ({
             'STT': item.stt,
-            'Hoạt chất': item.hoatChat,
             'Tên thuốc': item.tenThuoc,
+            'Thành phần, Nồng độ/Hàm lượng': item.hoatChat,
+            'Tên dược chất gây nghiện, hướng thần, tiền chất': item.tenDuocChatGayNghien || '',
+            'Số đăng ký lưu hành': item.soDangKyLuuHanh || '',
             'Dạng bào chế': item.dangBaoChe,
             'Nồng độ/Hàm lượng': item.nongDoHamLuong,
             'Quy cách đóng gói': item.quyCachDongGoi,
             'Đơn vị tính': item.donViTinh,
-            'Tồn kho kỳ trước': item.tonKhoKyTruoc.toString(),
-            'Nhập trong kỳ': item.nhapTrongKy.toString(),
-            'Tổng số': item.tongSo.toString(),
-            'Xuất trong kỳ': item.xuatTrongKy.toString(),
-            'Hao hụt': item.haoHut.toString(),
-            'Tồn kho cuối kỳ': item.tonKhoCuoiKy.toString(),
+            'Tồn kho kỳ trước': toExcelNumber(item.tonKhoKyTruoc),
+            'Nhập trong kỳ': toExcelNumber(item.nhapTrongKy),
+            'Tổng số': toExcelNumber(item.tongSo),
+            'Xuất trong kỳ': toExcelNumber(item.xuatTrongKy),
+            'Hao hụt': toExcelNumber(item.haoHut),
+            'Tồn kho cuối kỳ': toExcelNumber(item.tonKhoCuoiKy),
         }));
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('Dữ liệu thuốc');
 
-        // Create worksheet
-        const worksheet = XLSX.utils.json_to_sheet(excelData);
-
-        // Set column widths
-        const columnWidths = [
-            { wch: 5 },  // STT
-            { wch: 20 }, // Hoạt chất
-            { wch: 25 }, // Tên thuốc
-            { wch: 15 }, // Dạng bào chế
-            { wch: 20 }, // Nồng độ/Hàm lượng
-            { wch: 20 }, // Quy cách đóng gói
-            { wch: 12 }, // Đơn vị tính
-            { wch: 18 }, // Tồn kho kỳ trước
-            { wch: 15 }, // Nhập trong kỳ
-            { wch: 12 }, // Tổng số
-            { wch: 15 }, // Xuất trong kỳ
-            { wch: 12 }, // Hao hụt
-            { wch: 18 }, // Tồn kho cuối kỳ
-        ];
-        worksheet['!cols'] = columnWidths;
-
-        // Create workbook
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'Dữ liệu thuốc');
+        worksheet.columns = columns.map((column) => ({
+            header: column.header,
+            key: column.header,
+            width: column.width,
+        }));
+        worksheet.addRows(excelData);
 
         // Generate file name with timestamp
         const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
         const fileName = `DuLieuThuocTonKho_${timestamp}.xlsx`;
 
-        // Download file
-        XLSX.writeFile(workbook, fileName);
+        await downloadWorkbook(workbook, fileName);
     };
 
     return (
@@ -139,11 +165,17 @@ export default function ViewMedicineDataDialog({
                                         <th className="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap border-r border-gray-300">
                                             STT
                                         </th>
-                                        <th className="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap border-r border-gray-300 min-w-[180px]">
-                                            Hoạt chất
-                                        </th>
                                         <th className="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap border-r border-gray-300 min-w-[200px]">
                                             Tên thuốc
+                                        </th>
+                                        <th className="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap border-r border-gray-300 min-w-[220px]">
+                                            Thành phần, Nồng độ/Hàm lượng
+                                        </th>
+                                        <th className="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap border-r border-gray-300 min-w-[260px]">
+                                            Tên dược chất gây nghiện, hướng thần, tiền chất
+                                        </th>
+                                        <th className="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap border-r border-gray-300 min-w-[160px]">
+                                            Số đăng ký lưu hành
                                         </th>
                                         <th className="px-4 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap border-r border-gray-300 min-w-[150px]">
                                             Dạng bào chế
@@ -184,10 +216,16 @@ export default function ViewMedicineDataDialog({
                                                 {item.stt}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-gray-900 border-r border-gray-200">
+                                                {item.tenThuoc}
+                                            </td>
+                                            <td className="px-4 py-3 text-sm text-gray-900 border-r border-gray-200">
                                                 {item.hoatChat}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-gray-900 border-r border-gray-200">
-                                                {item.tenThuoc}
+                                                {item.tenDuocChatGayNghien || ''}
+                                            </td>
+                                            <td className="px-4 py-3 text-sm text-gray-900 border-r border-gray-200">
+                                                {item.soDangKyLuuHanh || ''}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-gray-900 border-r border-gray-200">
                                                 {item.dangBaoChe}
@@ -202,22 +240,22 @@ export default function ViewMedicineDataDialog({
                                                 {item.donViTinh}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-gray-900 text-right font-mono border-r border-gray-200">
-                                                {item.tonKhoKyTruoc.toString()}
+                                                {formatVietnameseDecimal(item.tonKhoKyTruoc)}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-gray-900 text-right font-mono border-r border-gray-200">
-                                                {item.nhapTrongKy.toString()}
+                                                {formatVietnameseDecimal(item.nhapTrongKy)}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-gray-900 text-right font-mono font-semibold bg-blue-50 border-r border-gray-200">
-                                                {item.tongSo.toString()}
+                                                {formatVietnameseDecimal(item.tongSo)}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-gray-900 text-right font-mono border-r border-gray-200">
-                                                {item.xuatTrongKy.toString()}
+                                                {formatVietnameseDecimal(item.xuatTrongKy)}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-gray-900 text-right font-mono border-r border-gray-200">
-                                                {item.haoHut.toString()}
+                                                {formatVietnameseDecimal(item.haoHut)}
                                             </td>
                                             <td className="px-4 py-3 text-sm text-gray-900 text-right font-mono font-semibold bg-green-50">
-                                                {item.tonKhoCuoiKy.toString()}
+                                                {formatVietnameseDecimal(item.tonKhoCuoiKy)}
                                             </td>
                                         </tr>
                                     ))}
@@ -232,7 +270,7 @@ export default function ViewMedicineDataDialog({
                         Tổng số dòng: <span className="text-blue-600">{medicineData?.length || 0}</span>
                     </span>
                     <span className="text-gray-500 text-xs">
-                        💡 Scroll ngang để xem tất cả 13 trường dữ liệu
+                        💡 Scroll ngang để xem tất cả 15 trường dữ liệu
                     </span>
                 </div>
             </DialogContent>

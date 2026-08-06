@@ -25,6 +25,10 @@ const getMinioClient = () => {
 
 const BUCKET_NAME = process.env.MINIO_BUCKET_NAME || 'reports';
 
+function buildProxyFileUrl(fileName: string) {
+    return `/api/files?file=${encodeURIComponent(fileName)}`;
+}
+
 /**
  * Ensure bucket exists
  */
@@ -70,10 +74,7 @@ export async function uploadFileToMinio(
             }
         );
 
-        // Generate file URL (presigned URL valid for 7 days)
-        const url = await minioClient.presignedGetObject(BUCKET_NAME, fileName, 7 * 24 * 60 * 60);
-
-        return { success: true, url, fileName };
+        return { success: true, url: buildProxyFileUrl(fileName), fileName };
     } catch (error) {
         console.error('Error uploading file to MinIO:', error);
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -91,29 +92,11 @@ export async function uploadFileToMinio(
 }
 
 /**
- * Get file URL from MinIO
- * Replaces the internal MinIO endpoint with the public-facing URL (MINIO_PUBLIC_URL)
- * so the presigned link works for clients outside the Docker network.
+ * Get file URL through the Next.js proxy route so MinIO does not need to be public.
  */
 export async function getFileUrl(fileName: string) {
     try {
-        const minioClient = getMinioClient();
-        const url = await minioClient.presignedGetObject(BUCKET_NAME, fileName, 7 * 24 * 60 * 60);
-
-        // Replace internal Docker hostname with the publicly accessible MinIO URL.
-        // Set MINIO_PUBLIC_URL in .env / docker-compose, e.g.:
-        //   MINIO_PUBLIC_URL=http://nvdcantho.com:9002
-        const publicBase = process.env.MINIO_PUBLIC_URL;
-        if (publicBase) {
-            const parsed = new URL(url);
-            const publicParsed = new URL(publicBase);
-            parsed.protocol = publicParsed.protocol;
-            parsed.hostname = publicParsed.hostname;
-            parsed.port = publicParsed.port;
-            return { success: true, url: parsed.toString() };
-        }
-
-        return { success: true, url };
+        return { success: true, url: buildProxyFileUrl(fileName) };
     } catch (error) {
         console.error('Error getting file URL from MinIO:', error);
         return { success: false, error: 'Failed to get file URL' };

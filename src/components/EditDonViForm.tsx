@@ -110,7 +110,9 @@ export default function EditDonViForm({ donVi }: { donVi: DonVi }) {
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="Bệnh viện tuyến Thành phố">Bệnh viện tuyến Thành phố</SelectItem>
+                                <SelectItem value="Bệnh viện trực thuộc Bộ/Ngành">Bệnh viện trực thuộc Bộ/Ngành</SelectItem>
                                 <SelectItem value="Trung tâm y tế khu vực">Trung tâm y tế khu vực</SelectItem>
+                                <SelectItem value="Trung tâm trực thuộc Sở Y tế">Trung tâm trực thuộc Sở Y tế</SelectItem>
                                 <SelectItem value="Y tế tư nhân">Y tế tư nhân</SelectItem>
                                 <SelectItem value="Phòng Nghiệp vụ Dược">Phòng Nghiệp vụ Dược</SelectItem>
                             </SelectContent>

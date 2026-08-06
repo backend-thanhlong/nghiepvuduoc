@@ -3,16 +3,26 @@ import { prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { FileText, Building2, Calendar, Paperclip } from 'lucide-react';
+import { FileText, Building2, Calendar } from 'lucide-react';
 import BaoCaoNhanLucDLSForm from '@/components/BaoCaoNhanLucDLSForm';
 import { formatVietnameseDate } from '@/lib/utils/date';
 import UserReportActionsNhanLucDLS from '@/components/UserReportActionsNhanLucDLS';
 import AdminReportActionsNhanLucDLS from '@/components/AdminReportActionsNhanLucDLS';
+import NhanLucDLSSummary from '@/components/NhanLucDLSSummary';
+import { getNhanLucDLSSummary } from '@/lib/actions/nhan-luc-dls-summary';
 
 export const dynamic = 'force-dynamic';
 
-export default async function BaoCaoNhanLucDLSPage() {
+type BaoCaoNhanLucDLSPageProps = {
+    searchParams?: Promise<{
+        namBaoCao?: string;
+        trangThaiDuyet?: string;
+    }>;
+};
+
+export default async function BaoCaoNhanLucDLSPage({ searchParams }: BaoCaoNhanLucDLSPageProps) {
     const session = await auth();
+    const resolvedSearchParams = await searchParams;
 
     if (!session?.user?.donViId) {
         redirect('/dang-nhap');
@@ -35,6 +45,12 @@ export default async function BaoCaoNhanLucDLSPage() {
         },
         orderBy: { createdAt: 'desc' },
     });
+    const summaryResult = session.user.role === 'ADMIN'
+        ? await getNhanLucDLSSummary({
+            namBaoCao: resolvedSearchParams?.namBaoCao,
+            trangThaiDuyet: resolvedSearchParams?.trangThaiDuyet,
+        })
+        : null;
 
     return (
         <div className="container mx-auto py-8 space-y-8">
@@ -65,6 +81,21 @@ export default async function BaoCaoNhanLucDLSPage() {
                         <BaoCaoNhanLucDLSForm donViTen={userDonVi?.tenDonVi} />
                     </CardContent>
                 </Card>
+            )}
+
+            {session.user.role === 'ADMIN' && summaryResult && (
+                summaryResult.success ? (
+                    <NhanLucDLSSummary summary={summaryResult} />
+                ) : (
+                    <Card className="border-red-200 bg-red-50">
+                        <CardHeader>
+                            <CardTitle className="text-red-800">Không thể tải tổng hợp</CardTitle>
+                            <CardDescription className="text-red-700">
+                                {summaryResult.message}
+                            </CardDescription>
+                        </CardHeader>
+                    </Card>
+                )
             )}
 
             {/* Reports List */}
@@ -117,9 +148,6 @@ export default async function BaoCaoNhanLucDLSPage() {
                                         Ngày tạo
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
-                                        Tệp đính kèm
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
                                         Trạng thái
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
@@ -160,18 +188,6 @@ export default async function BaoCaoNhanLucDLSPage() {
                                             <div className="text-sm text-gray-500" suppressHydrationWarning>
                                                 {formatVietnameseDate(report.createdAt)}
                                             </div>
-                                        </td>
-                                        <td className="px-4 py-4">
-                                            {report.tenTepDinhKem ? (
-                                                <div className="flex items-center gap-2">
-                                                    <Paperclip className="h-4 w-4 text-blue-600" />
-                                                    <span className="text-sm text-blue-600 hover:underline cursor-pointer" title={report.tenTepDinhKem}>
-                                                        PDF
-                                                    </span>
-                                                </div>
-                                            ) : (
-                                                <span className="text-sm text-gray-400">-</span>
-                                            )}
                                         </td>
                                         <td className="px-4 py-4">
                                             <div className="flex flex-col gap-1">
@@ -215,7 +231,7 @@ export default async function BaoCaoNhanLucDLSPage() {
                                 ))}
                                 {reports.length === 0 && (
                                     <tr>
-                                        <td colSpan={12} className="px-4 py-12 text-center">
+                                        <td colSpan={11} className="px-4 py-12 text-center">
                                             <div className="flex flex-col items-center gap-2 text-gray-500">
                                                 <FileText className="h-12 w-12 text-gray-300" />
                                                 <p className="text-sm font-medium">Chưa có báo cáo nào</p>

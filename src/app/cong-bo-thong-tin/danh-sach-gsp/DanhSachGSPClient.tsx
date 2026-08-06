@@ -29,6 +29,7 @@ import {
     deleteCongBoGSP,
     downloadCongBoGSP,
 } from '@/lib/actions/cong-bo-gsp';
+import { formatDateForInputValue, formatVietnameseDate } from '@/lib/utils/date-server';
 
 interface CongBoGSPRecord {
     id: string;
@@ -39,28 +40,6 @@ interface CongBoGSPRecord {
     tepDinhKem: string | null;
     tenTepDinhKem: string | null;
     ghiChu: string | null;
-}
-
-// ---------------------------------------------------------------------------
-// Helper: format date for <input type="date">
-// ---------------------------------------------------------------------------
-function formatDateForInput(date: Date | null) {
-    if (!date) return '';
-    const d = new Date(date);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-}
-
-// Helper: format date for display
-function formatDate(date: Date | null) {
-    if (!date) return '—';
-    return new Date(date).toLocaleDateString('vi-VN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-    });
 }
 
 // ---------------------------------------------------------------------------
@@ -126,7 +105,7 @@ function GSPForm({
                     id="thoiDiemThongBao"
                     name="thoiDiemThongBao"
                     type="date"
-                    defaultValue={formatDateForInput(record?.thoiDiemThongBao ?? null)}
+                    defaultValue={formatDateForInputValue(record?.thoiDiemThongBao ?? null)}
                 />
             </div>
 
@@ -290,7 +269,7 @@ export default function DanhSachGSPClient({
                                         {rec.diaChi || '—'}
                                     </td>
                                     <td className="px-4 py-3 text-gray-700 align-top whitespace-nowrap">
-                                        {formatDate(rec.thoiDiemThongBao)}
+                                        {rec.thoiDiemThongBao ? formatVietnameseDate(rec.thoiDiemThongBao) : '—'}
                                     </td>
                                     <td className="px-4 py-3 text-gray-700 align-top max-w-[280px]">
                                         {rec.phamViHoatDong || '—'}
@@ -378,7 +357,9 @@ export default function DanhSachGSPClient({
                             )}
                             <div>
                                 <span className="text-sm font-semibold text-gray-600">Thời điểm thông báo: </span>
-                                <span className="text-sm text-gray-700">{formatDate(rec.thoiDiemThongBao)}</span>
+                                <span className="text-sm text-gray-700">
+                                    {rec.thoiDiemThongBao ? formatVietnameseDate(rec.thoiDiemThongBao) : '—'}
+                                </span>
                             </div>
                             {rec.phamViHoatDong && (
                                 <div>

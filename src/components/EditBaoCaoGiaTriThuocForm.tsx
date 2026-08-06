@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { updateBaoCaoGiaTriThuoc } from '@/lib/actions/bao-cao';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import GiaTriThuocMoneyInput from './GiaTriThuocMoneyInput';
 
 function SubmitButton() {
     const { pending } = useFormStatus();
@@ -132,130 +133,74 @@ export default function EditBaoCaoGiaTriThuocForm({ report, donViTen }: EditBaoC
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {/* All medicine value fields */}
+                        <div className="md:col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Tổng giá trị sử dụng thuốc <span className="text-red-500">*</span>
+                            </label>
+                            <GiaTriThuocMoneyInput name="tongGiaTriSuDung" defaultValue={report.tongGiaTriSuDung.toString()} />
+                        </div>
+
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Thuốc biệt dược gốc <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="thuocBietDuocGoc"
-                                min="0"
-                                defaultValue={Number(report.thuocBietDuocGoc)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="thuocBietDuocGoc" defaultValue={report.thuocBietDuocGoc.toString()} />
                         </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Thuốc generic <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="thuocGeneric"
-                                min="0"
-                                defaultValue={Number(report.thuocGeneric)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="thuocGeneric" defaultValue={report.thuocGeneric.toString()} />
                         </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Thuốc dược liệu <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="thuocDuocLieu"
-                                min="0"
-                                defaultValue={Number(report.thuocDuocLieu)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="thuocDuocLieu" defaultValue={report.thuocDuocLieu.toString()} />
                         </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Kháng sinh <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="khangSinh"
-                                min="0"
-                                defaultValue={Number(report.khangSinh)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="khangSinh" defaultValue={report.khangSinh.toString()} />
                         </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Vắc xin <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="vacXin"
-                                min="0"
-                                defaultValue={Number(report.vacXin)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="vacXin" defaultValue={report.vacXin.toString()} />
                         </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Sinh phẩm <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="sinhPham"
-                                min="0"
-                                defaultValue={Number(report.sinhPham)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="sinhPham" defaultValue={report.sinhPham.toString()} />
                         </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Thuốc phóng xạ và hợp chất đánh dấu <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="thuocPhongXa"
-                                min="0"
-                                defaultValue={Number(report.thuocPhongXa)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="thuocPhongXa" defaultValue={report.thuocPhongXa.toString()} />
                         </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Giá trị sử dụng thuốc BHYT <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="giaTriBHYT"
-                                min="0"
-                                defaultValue={Number(report.giaTriBHYT)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="giaTriBHYT" defaultValue={report.giaTriBHYT.toString()} />
                         </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Giá trị thuốc được viện trợ, viện trợ nhân đạo <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
-                                name="giaTriVienTro"
-                                min="0"
-                                defaultValue={Number(report.giaTriVienTro)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
-                            />
+                            <GiaTriThuocMoneyInput name="giaTriVienTro" defaultValue={report.giaTriVienTro.toString()} />
                         </div>
                     </div>
                 </div>

@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { deleteTaiKhoan, resetMatKhau } from '@/lib/actions/tai-khoan';
 import CreateTaiKhoanForm from '@/components/CreateTaiKhoanForm';
+import EditTenDangNhapForm from '@/components/EditTenDangNhapForm';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,7 +43,9 @@ export default async function QuanLyTaiKhoanPage() {
                                 </td>
                                 <td className="px-6 py-4">{tk.role}</td>
                                 <td className="whitespace-nowrap px-6 py-4">
-                                    <div className="flex space-x-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <EditTenDangNhapForm taiKhoan={tk} />
+                                        <span className="text-gray-300">|</span>
                                         <form action={async () => {
                                             'use server';
                                             await resetMatKhau(tk.id);

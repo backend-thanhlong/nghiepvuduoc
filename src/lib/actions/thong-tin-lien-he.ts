@@ -25,6 +25,10 @@ export async function getThongTinLienHe() {
  * Get the latest ThongTinLienHe entry (for public page)
  */
 export async function getLatestThongTinLienHe() {
+    if (!process.env.DATABASE_URL) {
+        return { success: false, data: null, error: 'DATABASE_URL is not configured' };
+    }
+
     try {
         const entry = await prisma.thongTinLienHe.findFirst({
             orderBy: {

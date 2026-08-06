@@ -1,9 +1,11 @@
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { FileText, Building2, Calendar, Paperclip } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { BarChart3, FileText, Building2, Calendar, Paperclip } from 'lucide-react';
 import BaoCaoGiaTriThuocForm from '@/components/BaoCaoGiaTriThuocForm';
 import { formatVietnameseDate } from '@/lib/utils/date';
 import UserReportActionsGiaTriThuoc from '@/components/UserReportActionsGiaTriThuoc';
@@ -36,9 +38,12 @@ export default async function BaoCaoGiaTriThuocPage() {
         orderBy: { createdAt: 'desc' },
     });
 
-    // Helper function to format large numbers with commas
-    const formatCurrency = (value: bigint) => {
-        return Number(value).toLocaleString('vi-VN');
+    // Helper function to format medicine values with up to 2 decimal digits
+    const formatCurrency = (value: unknown) => {
+        return Number(value).toLocaleString('vi-VN', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+        });
     };
 
     // Helper function to get period label
@@ -60,6 +65,14 @@ export default async function BaoCaoGiaTriThuocPage() {
                             : 'Báo cáo giá trị thuốc đã sử dụng của đơn vị'}
                     </p>
                 </div>
+                {session.user.role === 'ADMIN' && (
+                    <Button asChild>
+                        <Link href="/bao-cao/tt25/gia-tri-thuoc/tong-hop">
+                            <BarChart3 className="h-4 w-4" />
+                            Tổng hợp số liệu
+                        </Link>
+                    </Button>
+                )}
             </div>
 
             {/* Create New Report Section (Users Only) */}
@@ -130,10 +143,7 @@ export default async function BaoCaoGiaTriThuocPage() {
                             </thead>
                             <tbody className="divide-y divide-gray-200 bg-white">
                                 {reports.map((report) => {
-                                    const totalValue = report.thuocBietDuocGoc + report.thuocGeneric +
-                                        report.thuocDuocLieu + report.khangSinh + report.vacXin +
-                                        report.sinhPham + report.thuocPhongXa + report.giaTriBHYT +
-                                        report.giaTriVienTro;
+                                    const totalValue = report.tongGiaTriSuDung;
 
                                     return (
                                         <tr key={report.id} className="hover:bg-gray-50 transition-colors">
@@ -236,10 +246,7 @@ export default async function BaoCaoGiaTriThuocPage() {
                     {/* Mobile Card View */}
                     <div className="lg:hidden space-y-4">
                         {reports.map((report) => {
-                            const totalValue = report.thuocBietDuocGoc + report.thuocGeneric +
-                                report.thuocDuocLieu + report.khangSinh + report.vacXin +
-                                report.sinhPham + report.thuocPhongXa + report.giaTriBHYT +
-                                report.giaTriVienTro;
+                            const totalValue = report.tongGiaTriSuDung;
 
                             return (
                                 <div key={report.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">

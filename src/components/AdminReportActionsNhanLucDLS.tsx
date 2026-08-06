@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Check, X, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { Check, X, Trash2, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
     AlertDialog,
@@ -97,6 +98,18 @@ export default function AdminReportActionsNhanLucDLS({
 
     return (
         <div className="flex items-center gap-2">
+            <Button
+                asChild
+                size="sm"
+                variant="outline"
+                className="border-slate-300 text-slate-700 hover:bg-slate-50"
+            >
+                <Link href={`/bao-cao/tt25/nhan-luc-dls/in/${reportId}`}>
+                    <Printer className="h-4 w-4 mr-1" />
+                    In
+                </Link>
+            </Button>
+
             {/* Approve Button - Only for PENDING */}
             {isApprovalPending && (
                 <Button

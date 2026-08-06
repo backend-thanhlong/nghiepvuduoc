@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, useEffect } from 'react';
-import { useSession } from 'next-auth/react';
+import { useState } from 'react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -17,15 +16,20 @@ import {
 } from "@/components/ui/dropdown-menu"
 import Clock from './Clock';
 
-export default function Menubar() {
+type MenubarUser = {
+    role?: string;
+    loaiDonVi?: string;
+} | null;
+
+export default function Menubar({ initialUser }: { initialUser: MenubarUser }) {
     const pathname = usePathname();
-    const { data: session } = useSession();
-    const user = session?.user;
+    const user = initialUser;
 
     // State to control dropdown open/close on hover
     const [introOpen, setIntroOpen] = useState(false);
     const [adminOpen, setAdminOpen] = useState(false);
     const [reportOpen, setReportOpen] = useState(false);
+    const [digitalOpen, setDigitalOpen] = useState(false);
     const [documentOpen, setDocumentOpen] = useState(false);
     const [congBoOpen, setCongBoOpen] = useState(false);
 
@@ -113,6 +117,11 @@ export default function Menubar() {
                                         Báo cáo quy định
                                     </Link>
                                 </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                    <Link href="/quan-tri/trang-chu" className="w-full cursor-pointer font-semibold">
+                                        Quản trị Trang chủ
+                                    </Link>
+                                </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuLabel>Quản lý Giới thiệu</DropdownMenuLabel>
                                 <DropdownMenuItem asChild>
@@ -197,8 +206,33 @@ export default function Menubar() {
                                             Hệ thống cung ứng
                                         </Link>
                                     </DropdownMenuItem>
+                                    <DropdownMenuItem asChild>
+                                        <Link href="/bao-cao/tt25/chat-luong-thuoc-nguyen-lieu" className="w-full cursor-pointer font-semibold">
+                                            Chất lượng thuốc, nguyên liệu làm thuốc
+                                        </Link>
+                                    </DropdownMenuItem>
                                 </DropdownMenuSubContent>
                             </DropdownMenuSub>
+                            <DropdownMenuItem asChild>
+                                <a
+                                    href="https://khoduoc.nvdcantho.com"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="w-full cursor-pointer font-semibold"
+                                >
+                                    Báo cáo mua sắm
+                                </a>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem asChild>
+                                <a
+                                    href="https://khoduoc.nvdcantho.com"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="w-full cursor-pointer font-semibold"
+                                >
+                                    Báo cáo Xuất-Nhập-Tồn
+                                </a>
+                            </DropdownMenuItem>
                             <DropdownMenuItem asChild>
                                 <a
                                     href="https://adr-liart.vercel.app/"
@@ -207,6 +241,30 @@ export default function Menubar() {
                                     className="w-full cursor-pointer font-semibold"
                                 >
                                     Báo cáo ADR
+                                </a>
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+
+                    {/* Chuyển đổi số Dropdown */}
+                    <DropdownMenu open={digitalOpen} onOpenChange={setDigitalOpen}>
+                        <DropdownMenuTrigger
+                            onMouseEnter={() => setDigitalOpen(true)}
+                            onMouseLeave={() => setDigitalOpen(false)}
+                            className="px-4 py-2 text-base font-bold rounded-md whitespace-nowrap transition-colors focus:outline-none text-gray-700 hover:bg-blue-600 hover:text-white"
+                        >
+                            Chuyển đổi số
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                            onMouseEnter={() => setDigitalOpen(true)}
+                            onMouseLeave={() => setDigitalOpen(false)}
+                        >
+                            <DropdownMenuItem asChild>
+                                <a
+                                    href="https://khoduoc.nvdcantho.com/"
+                                    className="w-full cursor-pointer font-semibold"
+                                >
+                                    Dashboard Sử dụng thuốc
                                 </a>
                             </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -265,7 +323,6 @@ export default function Menubar() {
                         </DropdownMenuContent>
                     </DropdownMenu>
 
-
                     {/* Lịch làm việc Link - Only for Phòng Nghiệp vụ Dược or ADMIN */}
                     {user && ((user as any).loaiDonVi === 'Phòng Nghiệp vụ Dược' || (user as any).role === 'ADMIN') && (
                         <Link
@@ -283,4 +340,3 @@ export default function Menubar() {
         </div >
     );
 }
-

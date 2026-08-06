@@ -4,8 +4,22 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Trash2, Plus, Loader2 } from 'lucide-react';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Trash2, Plus, Loader2, FileDown, FileUp, Upload } from 'lucide-react';
+import ExcelJS from 'exceljs';
 import { createBaoCaoCoSoKCB, saveThuocTonKho, completeReport } from '@/lib/actions/bao-cao-co-so-kcb';
+import {
+    centsToVietnameseDecimalString,
+    normalizeDecimalInput,
+    parseDecimalInputToCents,
+} from '@/lib/utils/medical-decimal';
 
 type Step1Data = {
     kyBaoCao: string;
@@ -34,15 +48,61 @@ type MedicineRow = {
     tonKhoCuoiKy: string;
 };
 
+type DecimalMedicineField =
+    | 'tonKhoKyTruoc'
+    | 'nhapTrongKy'
+    | 'tongSo'
+    | 'xuatTrongKy'
+    | 'haoHut'
+    | 'tonKhoCuoiKy';
+
 type BaoCaoCoSoKCBFormProps = {
     onSuccess?: () => void;
     userRole?: string;
     donViTen?: string;
 };
 
+const REPORT_PERIOD_OPTIONS = [
+    { value: 'KY_1', label: 'Kỳ 1' },
+    { value: 'KY_2', label: 'Kỳ 2' },
+] as const;
+
+const EXCEL_COLUMNS = [
+    'STT',
+    'Tên thuốc',
+    'Thành phần, Nồng độ/Hàm lượng',
+    'Tên dược chất gây nghiện, hướng thần, tiền chất',
+    'Số đăng ký lưu hành',
+    'Dạng bào chế',
+    'Nồng độ/Hàm lượng',
+    'Quy cách đóng gói',
+    'Đơn vị tính',
+    'Tồn kho kỳ trước',
+    'Nhập trong kỳ',
+    'Tổng số',
+    'Xuất trong kỳ',
+    'Hao hụt',
+    'Tồn kho cuối kỳ',
+] as const;
+
+const MIN_REPORT_YEAR = 1900;
+const MAX_REPORT_YEAR = 2100;
+
+const DECIMAL_FIELD_LABELS: Array<{ field: DecimalMedicineField; label: string }> = [
+    { field: 'tonKhoKyTruoc', label: 'Tồn kho kỳ trước' },
+    { field: 'nhapTrongKy', label: 'Nhập trong kỳ' },
+    { field: 'tongSo', label: 'Tổng số' },
+    { field: 'xuatTrongKy', label: 'Xuất trong kỳ' },
+    { field: 'haoHut', label: 'Hao hụt' },
+    { field: 'tonKhoCuoiKy', label: 'Tồn kho cuối kỳ' },
+];
+
+let medicineRowCounter = 0;
+
 function createEmptyRow(stt: number): MedicineRow {
+    medicineRowCounter += 1;
     return {
-        id: Math.random().toString(36).substr(2, 9),
+        id: `medicine-row-${medicineRowCounter}`,
         stt,
         hoatChat: '',
         tenThuoc: '',
@@ -52,13 +112,150 @@ function createEmptyRow(stt: number): MedicineRow {
         nongDoHamLuong: '',
         quyCachDongGoi: '',
         donViTinh: '',
-        tonKhoKyTruoc: '0',
-        nhapTrongKy: '0',
-        tongSo: '0',
-        xuatTrongKy: '0',
-        haoHut: '0',
-        tonKhoCuoiKy: '0',
+        tonKhoKyTruoc: '0,00',
+        nhapTrongKy: '0,00',
+        tongSo: '0,00',
+        xuatTrongKy: '0,00',
+        haoHut: '0,00',
+        tonKhoCuoiKy: '0,00',
     };
+}
+
+function toCellString(value: unknown) {
+    if (value === null || value === undefined) return '';
+    return String(value).trim();
+}
+
+function requireDecimalCents(value: unknown, fieldLabel: string) {
+    const cents = parseDecimalInputToCents(value);
+    if (cents === null || cents < BigInt(0)) {
+        throw new Error(`${fieldLabel} không hợp lệ: "${toCellString(value)}". Vui lòng nhập số không âm, tối đa 2 chữ số thập phân.`);
+    }
+
+    return cents;
+}
+
+function recalculateMedicineRow(row: MedicineRow): MedicineRow {
+    const tonKho = parseDecimalInputToCents(row.tonKhoKyTruoc) ?? BigInt(0);
+    const nhap = parseDecimalInputToCents(row.nhapTrongKy) ?? BigInt(0);
+    const xuat = parseDecimalInputToCents(row.xuatTrongKy) ?? BigInt(0);
+    const hao = parseDecimalInputToCents(row.haoHut) ?? BigInt(0);
+    const tongSo = tonKho + nhap;
+    const tonKhoCuoiKy = tongSo - xuat - hao;
+
+    return {
+        ...row,
+        tongSo: centsToVietnameseDecimalString(tongSo),
+        tonKhoCuoiKy: centsToVietnameseDecimalString(tonKhoCuoiKy),
+    };
+}
+
+function createImportedRow(source: Record<string, unknown>, index: number): MedicineRow {
+    const tonKhoKyTruoc = requireDecimalCents(source['Tồn kho kỳ trước'], 'Tồn kho kỳ trước');
+    const nhapTrongKy = requireDecimalCents(source['Nhập trong kỳ'], 'Nhập trong kỳ');
+    const xuatTrongKy = requireDecimalCents(source['Xuất trong kỳ'], 'Xuất trong kỳ');
+    const haoHut = requireDecimalCents(source['Hao hụt'], 'Hao hụt');
+    const tongSo = tonKhoKyTruoc + nhapTrongKy;
+    const tonKhoCuoiKy = tongSo - xuatTrongKy - haoHut;
+
+    medicineRowCounter += 1;
+
+    return {
+        id: `medicine-row-import-${Date.now()}-${medicineRowCounter}`,
+        stt: index + 1,
+        tenThuoc: toCellString(source['Tên thuốc']),
+        hoatChat: toCellString(source['Thành phần, Nồng độ/Hàm lượng'] || source['Hoạt chất']),
+        tenDuocChatGayNghien: toCellString(source['Tên dược chất gây nghiện, hướng thần, tiền chất']),
+        soDangKyLuuHanh: toCellString(source['Số đăng ký lưu hành']),
+        dangBaoChe: toCellString(source['Dạng bào chế']),
+        nongDoHamLuong: toCellString(source['Nồng độ/Hàm lượng']),
+        quyCachDongGoi: toCellString(source['Quy cách đóng gói']),
+        donViTinh: toCellString(source['Đơn vị tính']),
+        tonKhoKyTruoc: centsToVietnameseDecimalString(tonKhoKyTruoc),
+        nhapTrongKy: centsToVietnameseDecimalString(nhapTrongKy),
+        tongSo: centsToVietnameseDecimalString(tongSo),
+        xuatTrongKy: centsToVietnameseDecimalString(xuatTrongKy),
+        haoHut: centsToVietnameseDecimalString(haoHut),
+        tonKhoCuoiKy: centsToVietnameseDecimalString(tonKhoCuoiKy),
+    };
+}
+
+function parseDateInput(value: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return null;
+    }
+
+    const [yearText, monthText, dayText] = value.split('-');
+    const year = Number(yearText);
+    const month = Number(monthText);
+    const day = Number(dayText);
+
+    if (year < MIN_REPORT_YEAR || year > MAX_REPORT_YEAR) {
+        return null;
+    }
+
+    const date = new Date(year, month - 1, day);
+    if (
+        date.getFullYear() !== year ||
+        date.getMonth() !== month - 1 ||
+        date.getDate() !== day
+    ) {
+        return null;
+    }
+
+    return new Date(Date.UTC(year, month - 1, day, 12));
+}
+
+function getDateInputError(value: string, emptyMessage: string) {
+    if (!value) return emptyMessage;
+    if (!parseDateInput(value)) {
+        return `Ngày không hợp lệ. Vui lòng nhập ngày từ năm ${MIN_REPORT_YEAR} đến ${MAX_REPORT_YEAR}.`;
+    }
+    return '';
+}
+
+function getErrorMessage(error: unknown, fallback: string) {
+    return error instanceof Error ? error.message : fallback;
+}
+
+async function downloadWorkbook(workbook: ExcelJS.Workbook, fileName: string) {
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
+
+function worksheetToRows(worksheet: ExcelJS.Worksheet) {
+    const headers: string[] = [];
+
+    worksheet.getRow(1).eachCell({ includeEmpty: true }, (cell, columnNumber) => {
+        headers[columnNumber] = cell.text.trim();
+    });
+
+    const rows: Array<Record<string, unknown>> = [];
+    worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+        if (rowNumber === 1) return;
+
+        const source: Record<string, unknown> = {};
+        for (let columnNumber = 1; columnNumber < headers.length; columnNumber += 1) {
+            const header = headers[columnNumber];
+            if (header) {
+                source[header] = row.getCell(columnNumber).text.trim();
+            }
+        }
+        rows.push(source);
+    });
+
+    return rows;
 }
 
 export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: BaoCaoCoSoKCBFormProps) {
@@ -73,12 +270,11 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
 
     // Set default date on client side only
     useEffect(() => {
-        if (!formData.ngayBaoCao) {
-            setFormData(prev => ({
-                ...prev,
-                ngayBaoCao: new Date().toISOString().split('T')[0]
-            }));
-        }
+        setFormData(prev => (
+            prev.ngayBaoCao
+                ? prev
+                : { ...prev, ngayBaoCao: new Date().toISOString().split('T')[0] }
+        ));
     }, []);
 
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -87,6 +283,10 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
     const [medicineRows, setMedicineRows] = useState<MedicineRow[]>([createEmptyRow(1)]);
 
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [excelDialogOpen, setExcelDialogOpen] = useState(false);
+    const [excelFile, setExcelFile] = useState<File | null>(null);
+    const [excelImportMessage, setExcelImportMessage] = useState('');
+    const [excelImportError, setExcelImportError] = useState('');
 
     // Handle form field changes
     const handleChange = (field: keyof Step1Data, value: string) => {
@@ -116,19 +316,8 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
             if (row.id === id) {
                 const updatedRow = { ...row, [field]: value };
 
-                // Auto-calculate Tổng số
-                if (field === 'tonKhoKyTruoc' || field === 'nhapTrongKy') {
-                    const tonKho = BigInt(updatedRow.tonKhoKyTruoc || '0');
-                    const nhap = BigInt(updatedRow.nhapTrongKy || '0');
-                    updatedRow.tongSo = (tonKho + nhap).toString();
-                }
-
-                // Auto-calculate Tồn kho cuối kỳ
-                if (field === 'tongSo' || field === 'xuatTrongKy' || field === 'haoHut' || field === 'tonKhoKyTruoc' || field === 'nhapTrongKy') {
-                    const tong = BigInt(updatedRow.tongSo || '0');
-                    const xuat = BigInt(updatedRow.xuatTrongKy || '0');
-                    const hao = BigInt(updatedRow.haoHut || '0');
-                    updatedRow.tonKhoCuoiKy = (tong - xuat - hao).toString();
+                if (field === 'tonKhoKyTruoc' || field === 'nhapTrongKy' || field === 'xuatTrongKy' || field === 'haoHut') {
+                    return recalculateMedicineRow(updatedRow);
                 }
 
                 return updatedRow;
@@ -138,18 +327,128 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
         setMedicineRows(newRows);
     };
 
+    const normalizeRowDecimalField = (id: string, field: DecimalMedicineField) => {
+        setMedicineRows((currentRows) => currentRows.map((row) => {
+            if (row.id !== id) return row;
+
+            const cents = parseDecimalInputToCents(row[field]);
+            if (cents === null) return row;
+
+            return recalculateMedicineRow({
+                ...row,
+                [field]: centsToVietnameseDecimalString(cents),
+            });
+        }));
+    };
+
+    const downloadExcelTemplate = async () => {
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('DuLieuThuoc');
+        const columnWidths = [6, 24, 28, 42, 22, 18, 20, 22, 14, 18, 16, 14, 16, 12, 18];
+
+        worksheet.columns = EXCEL_COLUMNS.map((column, index) => ({
+            header: column,
+            key: column,
+            width: columnWidths[index],
+        }));
+
+        const guideSheet = workbook.addWorksheet('HuongDan');
+        guideSheet.addRows([
+            ['Hướng dẫn nhập dữ liệu'],
+            ['1. Nhập dữ liệu thuốc tại sheet "DuLieuThuoc".'],
+            ['2. Không đổi tên cột ở dòng đầu tiên.'],
+            ['3. Các cột Tổng số và Tồn kho cuối kỳ sẽ được hệ thống tự tính lại khi import.'],
+            ['4. Khi import, dữ liệu thuốc đang có trên form sẽ được thay thế toàn bộ.'],
+        ]);
+        guideSheet.getColumn(1).width = 90;
+
+        await downloadWorkbook(workbook, 'Mau_Thuoc_Ton_Kho_KSDB_CoSoKCB.xlsx');
+    };
+
+    const handleImportExcel = async () => {
+        setExcelImportError('');
+        setExcelImportMessage('');
+
+        if (!excelFile) {
+            setExcelImportError('Vui lòng chọn file Excel cần import.');
+            return;
+        }
+
+        try {
+            const buffer = await excelFile.arrayBuffer();
+            const workbook = new ExcelJS.Workbook();
+            await workbook.xlsx.load(buffer);
+            const worksheet = workbook.getWorksheet('DuLieuThuoc') ?? workbook.worksheets[0];
+
+            if (!worksheet) {
+                throw new Error('Không tìm thấy sheet dữ liệu trong file Excel.');
+            }
+
+            const rows = worksheetToRows(worksheet);
+
+            if (rows.length === 0) {
+                throw new Error('File Excel chưa có dòng dữ liệu thuốc.');
+            }
+
+            const firstRow = rows[0];
+            const hasCompositionColumn =
+                'Thành phần, Nồng độ/Hàm lượng' in firstRow || 'Hoạt chất' in firstRow;
+            const missingColumns = EXCEL_COLUMNS.filter((column) => {
+                if (column === 'Thành phần, Nồng độ/Hàm lượng') {
+                    return !hasCompositionColumn;
+                }
+
+                return !(column in firstRow);
+            });
+            if (missingColumns.length > 0) {
+                throw new Error(`File Excel thiếu cột: ${missingColumns.join(', ')}`);
+            }
+
+            const importColumns = [...EXCEL_COLUMNS, 'Hoạt chất'];
+            const importedRows = rows
+                .filter((row) => importColumns.some((column) => toCellString(row[column]) !== ''))
+                .map((row, index) => createImportedRow(row, index));
+
+            if (importedRows.length === 0) {
+                throw new Error('File Excel không có dòng dữ liệu hợp lệ.');
+            }
+
+            const emptyRequiredRows = importedRows
+                .filter((row) => !row.hoatChat && !row.tenThuoc)
+                .map((row) => row.stt);
+            if (emptyRequiredRows.length > 0) {
+                throw new Error(`Các dòng ${emptyRequiredRows.join(', ')} cần có ít nhất Tên thuốc hoặc Thành phần, Nồng độ/Hàm lượng.`);
+            }
+
+            setMedicineRows(importedRows);
+            setErrors((currentErrors) => ({ ...currentErrors, medicine: '' }));
+            setExcelImportMessage(`Đã import ${importedRows.length} dòng dữ liệu. Dữ liệu thuốc cũ trên form đã được thay thế.`);
+        } catch (error: unknown) {
+            setExcelImportError(getErrorMessage(error, 'Không thể import file Excel.'));
+        }
+    };
+
     // Validation
     const validate = () => {
         const newErrors: Record<string, string> = {};
 
-        if (!formData.tuNgay) newErrors.tuNgay = 'Vui lòng chọn ngày bắt đầu';
-        if (!formData.denNgay) newErrors.denNgay = 'Vui lòng chọn ngày kết thúc';
+        if (!REPORT_PERIOD_OPTIONS.some((option) => option.value === formData.kyBaoCao)) {
+            newErrors.kyBaoCao = 'Kỳ báo cáo không hợp lệ';
+        }
+        const tuNgayError = getDateInputError(formData.tuNgay, 'Vui lòng chọn ngày bắt đầu');
+        const denNgayError = getDateInputError(formData.denNgay, 'Vui lòng chọn ngày kết thúc');
+        const ngayBaoCaoError = getDateInputError(formData.ngayBaoCao, 'Vui lòng chọn ngày báo cáo');
+
+        if (tuNgayError) newErrors.tuNgay = tuNgayError;
+        if (denNgayError) newErrors.denNgay = denNgayError;
         if (!formData.tenCoSo) newErrors.tenCoSo = 'Vui lòng nhập tên cơ sở';
-        if (!formData.ngayBaoCao) newErrors.ngayBaoCao = 'Vui lòng chọn ngày báo cáo';
+        if (ngayBaoCaoError) newErrors.ngayBaoCao = ngayBaoCaoError;
 
         // Validate date range
-        if (formData.tuNgay && formData.denNgay) {
-            if (new Date(formData.tuNgay) > new Date(formData.denNgay)) {
+        const tuNgay = parseDateInput(formData.tuNgay);
+        const denNgay = parseDateInput(formData.denNgay);
+        if (tuNgay && denNgay) {
+            if (tuNgay > denNgay) {
                 newErrors.denNgay = 'Ngày kết thúc phải sau ngày bắt đầu';
             }
         }
@@ -158,6 +457,18 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
         const hasData = medicineRows.some((row) => row.hoatChat || row.tenThuoc);
         if (!hasData) {
             newErrors.medicine = 'Vui lòng nhập ít nhất một dòng dữ liệu thuốc';
+        }
+
+        const invalidDecimal = medicineRows
+            .filter((row) => row.hoatChat || row.tenThuoc)
+            .flatMap((row) => DECIMAL_FIELD_LABELS
+                .filter(({ field }) => {
+                    const cents = parseDecimalInputToCents(row[field]);
+                    return cents === null || (field !== 'tonKhoCuoiKy' && cents < BigInt(0));
+                })
+                .map(({ label }) => `dòng ${row.stt} - ${label}`));
+        if (invalidDecimal.length > 0) {
+            newErrors.medicine = `Giá trị số không hợp lệ tại ${invalidDecimal.join(', ')}. Vui lòng nhập số không âm, tối đa 2 chữ số thập phân.`;
         }
 
         setErrors(newErrors);
@@ -174,14 +485,22 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
 
         try {
             // 1. Create report in database (pass empty strings for removed fields)
+            const tuNgay = parseDateInput(formData.tuNgay);
+            const denNgay = parseDateInput(formData.denNgay);
+            const ngayBaoCao = parseDateInput(formData.ngayBaoCao);
+
+            if (!tuNgay || !denNgay || !ngayBaoCao) {
+                throw new Error('Ngày báo cáo không hợp lệ. Vui lòng kiểm tra lại.');
+            }
+
             const createResult = await createBaoCaoCoSoKCB({
                 kyBaoCao: formData.kyBaoCao,
-                tuNgay: new Date(formData.tuNgay),
-                denNgay: new Date(formData.denNgay),
+                tuNgay,
+                denNgay,
                 tenCoSo: formData.tenCoSo,
                 soVanBan: '', // Removed field
                 daiDienDonVi: '', // Removed field
-                ngayBaoCao: new Date(formData.ngayBaoCao),
+                ngayBaoCao,
             });
 
             if (!createResult.success || !createResult.data) {
@@ -203,12 +522,12 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
                     nongDoHamLuong: row.nongDoHamLuong,
                     quyCachDongGoi: row.quyCachDongGoi,
                     donViTinh: row.donViTinh,
-                    tonKhoKyTruoc: BigInt(row.tonKhoKyTruoc || '0'),
-                    nhapTrongKy: BigInt(row.nhapTrongKy || '0'),
-                    tongSo: BigInt(row.tongSo || '0'),
-                    xuatTrongKy: BigInt(row.xuatTrongKy || '0'),
-                    haoHut: BigInt(row.haoHut || '0'),
-                    tonKhoCuoiKy: BigInt(row.tonKhoCuoiKy || '0'),
+                    tonKhoKyTruoc: normalizeDecimalInput(row.tonKhoKyTruoc, 'Tồn kho kỳ trước'),
+                    nhapTrongKy: normalizeDecimalInput(row.nhapTrongKy, 'Nhập trong kỳ'),
+                    tongSo: normalizeDecimalInput(row.tongSo, 'Tổng số'),
+                    xuatTrongKy: normalizeDecimalInput(row.xuatTrongKy, 'Xuất trong kỳ'),
+                    haoHut: normalizeDecimalInput(row.haoHut, 'Hao hụt'),
+                    tonKhoCuoiKy: normalizeDecimalInput(row.tonKhoCuoiKy, 'Tồn kho cuối kỳ'),
                 }));
 
             const saveMedicineResult = await saveThuocTonKho(newBaoCaoId, items);
@@ -229,9 +548,9 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
             } else {
                 throw new Error(completeResult.message || 'Lỗi khi hoàn thành báo cáo');
             }
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('Error completing report:', error);
-            alert(error.message || 'Đã xảy ra lỗi khi hoàn thành báo cáo');
+            alert(getErrorMessage(error, 'Đã xảy ra lỗi khi hoàn thành báo cáo'));
         } finally {
             setIsSubmitting(false);
         }
@@ -251,13 +570,15 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
                             id="kyBaoCao"
                             value={formData.kyBaoCao}
                             onChange={(e) => handleChange('kyBaoCao', e.target.value)}
-                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            className={`flex h-10 w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${errors.kyBaoCao ? 'border-red-500' : 'border-input'}`}
                         >
-                            <option value="KY_1">Kỳ 1 (Quý I)</option>
-                            <option value="KY_2">Kỳ 2 (Quý II)</option>
-                            <option value="KY_3">Kỳ 3 (Quý III)</option>
-                            <option value="KY_4">Kỳ 4 (Quý IV)</option>
+                            {REPORT_PERIOD_OPTIONS.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                    {option.label}
+                                </option>
+                            ))}
                         </select>
+                        {errors.kyBaoCao && <p className="text-sm text-red-500">{errors.kyBaoCao}</p>}
                     </div>
 
                     {/* Date Range */}
@@ -327,10 +648,24 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
                         <h2 className="text-xl font-semibold">Dữ liệu thuốc tồn kho</h2>
                         <p className="text-sm text-gray-500 mt-1 md:hidden">Vuốt sang trái để xem thêm cột</p>
                     </div>
-                    <Button onClick={addRow} variant="outline" className="flex items-center gap-2 touch-target">
-                        <Plus className="h-4 w-4" />
-                        Thêm dòng
-                    </Button>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                        <Button
+                            onClick={() => {
+                                setExcelImportError('');
+                                setExcelImportMessage('');
+                                setExcelDialogOpen(true);
+                            }}
+                            variant="outline"
+                            className="flex items-center gap-2 touch-target"
+                        >
+                            <FileUp className="h-4 w-4" />
+                            Thêm dữ liệu Excel
+                        </Button>
+                        <Button onClick={addRow} variant="outline" className="flex items-center gap-2 touch-target">
+                            <Plus className="h-4 w-4" />
+                            Thêm dòng
+                        </Button>
+                    </div>
                 </div>
 
                 {errors.medicine && (
@@ -342,8 +677,8 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
                         <thead className="bg-gray-50">
                             <tr>
                                 <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">STT</th>
-                                <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Hoạt chất</th>
                                 <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Tên thuốc</th>
+                                <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Thành phần, Nồng độ/Hàm lượng</th>
                                 <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Tên dược chất gây nghiện, hướng thần, tiền chất, nồng độ/hàm lượng tương ứng</th>
                                 <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Số đăng ký lưu hành/Số GPNK</th>
                                 <th className="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap">Dạng bào chế</th>
@@ -365,16 +700,16 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
                                     <td className="px-3 py-2 text-center">{row.stt}</td>
                                     <td className="px-3 py-2">
                                         <Input
-                                            value={row.hoatChat}
-                                            onChange={(e) => updateRow(row.id, 'hoatChat', e.target.value)}
+                                            value={row.tenThuoc}
+                                            onChange={(e) => updateRow(row.id, 'tenThuoc', e.target.value)}
                                             className="min-w-[150px]"
                                         />
                                     </td>
                                     <td className="px-3 py-2">
                                         <Input
-                                            value={row.tenThuoc}
-                                            onChange={(e) => updateRow(row.id, 'tenThuoc', e.target.value)}
-                                            className="min-w-[150px]"
+                                            value={row.hoatChat}
+                                            onChange={(e) => updateRow(row.id, 'hoatChat', e.target.value)}
+                                            className="min-w-[180px]"
                                         />
                                     </td>
                                     <td className="px-3 py-2">
@@ -421,25 +756,28 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
                                     </td>
                                     <td className="px-3 py-2">
                                         <Input
-                                            type="number"
+                                            type="text"
+                                            inputMode="decimal"
                                             value={row.tonKhoKyTruoc}
                                             onChange={(e) => updateRow(row.id, 'tonKhoKyTruoc', e.target.value)}
+                                            onBlur={() => normalizeRowDecimalField(row.id, 'tonKhoKyTruoc')}
                                             className="min-w-[100px]"
-                                            min="0"
                                         />
                                     </td>
                                     <td className="px-3 py-2">
                                         <Input
-                                            type="number"
+                                            type="text"
+                                            inputMode="decimal"
                                             value={row.nhapTrongKy}
                                             onChange={(e) => updateRow(row.id, 'nhapTrongKy', e.target.value)}
+                                            onBlur={() => normalizeRowDecimalField(row.id, 'nhapTrongKy')}
                                             className="min-w-[100px]"
-                                            min="0"
                                         />
                                     </td>
                                     <td className="px-3 py-2">
                                         <Input
-                                            type="number"
+                                            type="text"
+                                            inputMode="decimal"
                                             value={row.tongSo}
                                             readOnly
                                             className="min-w-[100px] bg-gray-50"
@@ -447,25 +785,28 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
                                     </td>
                                     <td className="px-3 py-2">
                                         <Input
-                                            type="number"
+                                            type="text"
+                                            inputMode="decimal"
                                             value={row.xuatTrongKy}
                                             onChange={(e) => updateRow(row.id, 'xuatTrongKy', e.target.value)}
+                                            onBlur={() => normalizeRowDecimalField(row.id, 'xuatTrongKy')}
                                             className="min-w-[100px]"
-                                            min="0"
                                         />
                                     </td>
                                     <td className="px-3 py-2">
                                         <Input
-                                            type="number"
+                                            type="text"
+                                            inputMode="decimal"
                                             value={row.haoHut}
                                             onChange={(e) => updateRow(row.id, 'haoHut', e.target.value)}
+                                            onBlur={() => normalizeRowDecimalField(row.id, 'haoHut')}
                                             className="min-w-[100px]"
-                                            min="0"
                                         />
                                     </td>
                                     <td className="px-3 py-2">
                                         <Input
-                                            type="number"
+                                            type="text"
+                                            inputMode="decimal"
                                             value={row.tonKhoCuoiKy}
                                             readOnly
                                             className="min-w-[100px] bg-gray-50"
@@ -487,6 +828,87 @@ export default function BaoCaoCoSoKCBForm({ onSuccess, userRole, donViTen }: Bao
                     </table>
                 </div>
             </div>
+
+            <Dialog open={excelDialogOpen} onOpenChange={setExcelDialogOpen}>
+                <DialogContent className="sm:max-w-3xl">
+                    <DialogHeader>
+                        <DialogTitle>Thêm dữ liệu Excel</DialogTitle>
+                        <DialogDescription>
+                            Tải file mẫu, điền dữ liệu thuốc tồn kho, sau đó import lại vào bảng. Dữ liệu thuốc hiện có trên form sẽ được thay thế toàn bộ.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="grid gap-4 md:grid-cols-2">
+                        <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+                            <div className="flex items-start gap-3">
+                                <FileDown className="mt-1 h-5 w-5 text-blue-700" />
+                                <div>
+                                    <h3 className="font-semibold text-blue-950">Tải file mẫu</h3>
+                                    <p className="mt-1 text-sm text-blue-800">
+                                        File mẫu có sẵn các cột đúng định dạng để nhập dữ liệu thuốc tồn kho.
+                                    </p>
+                                    <Button
+                                        type="button"
+                                        onClick={downloadExcelTemplate}
+                                        className="mt-4 bg-blue-600 hover:bg-blue-700"
+                                    >
+                                        <FileDown className="h-4 w-4" />
+                                        Tải file mẫu Excel
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="rounded-lg border border-green-200 bg-green-50 p-4">
+                            <div className="flex items-start gap-3">
+                                <Upload className="mt-1 h-5 w-5 text-green-700" />
+                                <div className="w-full">
+                                    <h3 className="font-semibold text-green-950">Import dữ liệu</h3>
+                                    <p className="mt-1 text-sm text-green-800">
+                                        Chọn file Excel đã điền dữ liệu, sau đó bấm Import để đưa dữ liệu vào bảng.
+                                    </p>
+                                    <Input
+                                        type="file"
+                                        accept=".xlsx"
+                                        className="mt-4 bg-white"
+                                        onChange={(event) => {
+                                            setExcelImportError('');
+                                            setExcelImportMessage('');
+                                            setExcelFile(event.target.files?.[0] ?? null);
+                                        }}
+                                    />
+                                    <Button
+                                        type="button"
+                                        onClick={handleImportExcel}
+                                        disabled={!excelFile}
+                                        className="mt-4 bg-green-600 hover:bg-green-700"
+                                    >
+                                        <FileUp className="h-4 w-4" />
+                                        Import dữ liệu
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {excelImportError && (
+                        <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                            {excelImportError}
+                        </div>
+                    )}
+                    {excelImportMessage && (
+                        <div className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+                            {excelImportMessage}
+                        </div>
+                    )}
+
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setExcelDialogOpen(false)}>
+                            Đóng
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {/* Action Button */}
             <div className="flex justify-end pt-4 border-t">

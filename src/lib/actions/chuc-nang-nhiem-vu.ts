@@ -25,6 +25,10 @@ export async function getChucNangNhiemVu() {
  * Get the latest ChucNangNhiemVu entry (for public page)
  */
 export async function getLatestChucNangNhiemVu() {
+    if (!process.env.DATABASE_URL) {
+        return { success: false, data: null, error: 'DATABASE_URL is not configured' };
+    }
+
     try {
         const entry = await prisma.chucNangNhiemVu.findFirst({
             orderBy: {

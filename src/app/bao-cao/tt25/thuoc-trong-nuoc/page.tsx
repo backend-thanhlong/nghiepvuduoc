@@ -1,9 +1,11 @@
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { FileText, Building2, Calendar, Paperclip } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { BarChart3, FileText, Building2, Calendar } from 'lucide-react';
 import BaoCaoThuocTrongNuocForm from '@/components/BaoCaoThuocTrongNuocForm';
 import { formatVietnameseDate } from '@/lib/utils/date';
 import UserReportActionsThuocTrongNuoc from '@/components/UserReportActionsThuocTrongNuoc';
@@ -11,8 +13,13 @@ import AdminReportActionsThuocTrongNuoc from '@/components/AdminReportActionsThu
 
 export const dynamic = 'force-dynamic';
 
-function formatCurrency(value: bigint): string {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(value));
+function formatCurrency(value: unknown): string {
+    return new Intl.NumberFormat('vi-VN', {
+        style: 'currency',
+        currency: 'VND',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+    }).format(Number(value));
 }
 
 function formatPercentage(value: number): string {
@@ -58,6 +65,14 @@ export default async function BaoCaoThuocTrongNuocPage() {
                             : 'Báo cáo tình hình sử dụng thuốc sản xuất trong nước của đơn vị'}
                     </p>
                 </div>
+                {session.user.role === 'ADMIN' && (
+                    <Button asChild>
+                        <Link href="/bao-cao/tt25/thuoc-trong-nuoc/tong-hop">
+                            <BarChart3 className="h-4 w-4" />
+                            Tổng hợp số liệu
+                        </Link>
+                    </Button>
+                )}
             </div>
 
             {/* Create New Report Section (Users Only) */}
@@ -125,9 +140,6 @@ export default async function BaoCaoThuocTrongNuocPage() {
                                         Tỷ lệ GT (%)
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
-                                        Tệp đính kèm
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
                                         Trạng thái
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
@@ -174,18 +186,6 @@ export default async function BaoCaoThuocTrongNuocPage() {
                                             </div>
                                         </td>
                                         <td className="px-4 py-4">
-                                            {report.tenTepDinhKem ? (
-                                                <div className="flex items-center gap-2">
-                                                    <Paperclip className="h-4 w-4 text-blue-600" />
-                                                    <span className="text-sm text-blue-600 hover:underline cursor-pointer" title={report.tenTepDinhKem}>
-                                                        PDF
-                                                    </span>
-                                                </div>
-                                            ) : (
-                                                <span className="text-sm text-gray-400">-</span>
-                                            )}
-                                        </td>
-                                        <td className="px-4 py-4">
                                             <div className="flex flex-col gap-1">
                                                 {report.trangThai === 'DRAFT' && (
                                                     <Badge variant="secondary" className="w-fit">
@@ -227,7 +227,7 @@ export default async function BaoCaoThuocTrongNuocPage() {
                                 ))}
                                 {reports.length === 0 && (
                                     <tr>
-                                        <td colSpan={12} className="px-4 py-12 text-center">
+                                        <td colSpan={11} className="px-4 py-12 text-center">
                                             <div className="flex flex-col items-center gap-2 text-gray-500">
                                                 <FileText className="h-12 w-12 text-gray-300" />
                                                 <p className="text-sm font-medium">Chưa có báo cáo nào</p>

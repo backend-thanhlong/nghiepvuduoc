@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DialogFooter } from "@/components/ui/dialog";
-import { format } from 'date-fns';
+import { formatDateTimeLocalInputValue } from '@/lib/utils/date-server';
 
 function SubmitButton({ isEditing }: { isEditing: boolean }) {
     const { pending } = useFormStatus();
@@ -34,8 +34,20 @@ export default function ScheduleForm({ event, onSuccess, onCancel, initialDate }
     const [state, formAction] = useActionState(event ? updateWithId : createLichLamViec, initialState);
 
     // Initial values
-    const [start, setStart] = useState(event?.batDau ? format(new Date(event.batDau), "yyyy-MM-dd'T'HH:mm") : (initialDate ? format(initialDate, "yyyy-MM-dd'T'08:00") : ''));
-    const [end, setEnd] = useState(event?.ketThuc ? format(new Date(event.ketThuc), "yyyy-MM-dd'T'HH:mm") : (initialDate ? format(initialDate, "yyyy-MM-dd'T'09:00") : ''));
+    const [start, setStart] = useState(
+        event?.batDau
+            ? formatDateTimeLocalInputValue(event.batDau)
+            : initialDate
+                ? formatDateTimeLocalInputValue(new Date(initialDate.getFullYear(), initialDate.getMonth(), initialDate.getDate(), 8, 0))
+                : ''
+    );
+    const [end, setEnd] = useState(
+        event?.ketThuc
+            ? formatDateTimeLocalInputValue(event.ketThuc)
+            : initialDate
+                ? formatDateTimeLocalInputValue(new Date(initialDate.getFullYear(), initialDate.getMonth(), initialDate.getDate(), 9, 0))
+                : ''
+    );
 
     useEffect(() => {
         if (state.success) {

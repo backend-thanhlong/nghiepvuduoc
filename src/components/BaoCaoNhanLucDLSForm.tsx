@@ -3,7 +3,8 @@
 import { useFormStatus } from 'react-dom';
 import { useActionState } from 'react';
 import { createBaoCaoNhanLucDLS } from '@/lib/actions/bao-cao';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { formatDateForInputValue } from '@/lib/utils/date-server';
 
 const initialState = {
     message: '',
@@ -27,15 +28,21 @@ export default function BaoCaoNhanLucDLSForm({ donViTen }: { donViTen?: string }
     // @ts-ignore
     const [state, formAction] = useActionState(createBaoCaoNhanLucDLS, initialState);
     const formRef = useRef<HTMLFormElement>(null);
+    const [namBaoCao, setNamBaoCao] = useState('');
+    const [ngayBaoCao, setNgayBaoCao] = useState('');
 
     useEffect(() => {
         if (state?.success && formRef.current) {
             formRef.current.reset();
+            setNamBaoCao(String(new Date().getFullYear()));
+            setNgayBaoCao(formatDateForInputValue(new Date()));
         }
     }, [state?.success]);
 
-    // Get current year as default
-    const currentYear = new Date().getFullYear();
+    useEffect(() => {
+        setNamBaoCao(String(new Date().getFullYear()));
+        setNgayBaoCao(formatDateForInputValue(new Date()));
+    }, []);
 
     return (
         <div className="rounded-lg bg-white">
@@ -59,7 +66,8 @@ export default function BaoCaoNhanLucDLSForm({ donViTen }: { donViTen?: string }
                         <input
                             type="number"
                             name="namBaoCao"
-                            defaultValue={currentYear}
+                            value={namBaoCao}
+                            onChange={(event) => setNamBaoCao(event.target.value)}
                             min="2000"
                             max="2100"
                             className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
@@ -75,7 +83,8 @@ export default function BaoCaoNhanLucDLSForm({ donViTen }: { donViTen?: string }
                         <input
                             type="date"
                             name="ngayBaoCao"
-                            defaultValue={new Date().toISOString().split('T')[0]}
+                            value={ngayBaoCao}
+                            onChange={(event) => setNgayBaoCao(event.target.value)}
                             className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
                             required
                         />

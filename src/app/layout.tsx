@@ -27,15 +27,16 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const session = await auth();
+  const initialUser = session?.user ?? null;
 
   return (
     <html lang="vi">
       <body className={inter.className} suppressHydrationWarning={true}>
         <SessionProvider session={session}>
           <div className="flex min-h-screen flex-col">
-            <Navbar />
+            <Navbar initialUser={initialUser} />
             <ScrollingBanner />
-            <Menubar />
+            <Menubar initialUser={initialUser} />
             <main className="flex-1 bg-gray-50">
               {children}
             </main>

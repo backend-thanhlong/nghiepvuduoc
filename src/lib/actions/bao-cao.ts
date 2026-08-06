@@ -3,6 +3,13 @@
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import { revalidatePath } from 'next/cache';
+import {
+    CHAT_LUONG_COLUMNS,
+    CHAT_LUONG_ROWS,
+    createEmptyChatLuongData,
+    normalizeChatLuongData,
+    type ChatLuongData,
+} from '@/lib/bao-cao-chat-luong-thuoc';
 
 export async function createBaoCaoKSDB(formData: FormData) {
     const session = await auth();
@@ -99,6 +106,37 @@ export async function createBaoCaoNhanLucDLS(prevState: any, formData: FormData)
     } catch (error) {
         console.error('Error creating workforce report:', error);
         return { message: 'Lỗi khi tạo báo cáo. Vui lòng thử lại.' };
+    }
+}
+
+export async function getBaoCaoNhanLucDLSById(reportId: string) {
+    const session = await auth();
+    if (!session?.user) return { message: 'Bạn chưa đăng nhập.', success: false };
+
+    const isAdmin = session.user.role === 'ADMIN';
+    if (!isAdmin && !session.user.donViId) {
+        return { message: 'Bạn chưa được gán đơn vị.', success: false };
+    }
+
+    try {
+        const report = await prisma.baoCaoNhanLucDLS.findFirst({
+            where: {
+                id: reportId,
+                ...(isAdmin ? {} : { donViId: session.user.donViId }),
+            },
+            include: {
+                donVi: true,
+            },
+        });
+
+        if (!report) {
+            return { message: 'Không tìm thấy báo cáo hoặc bạn không có quyền xem báo cáo này.', success: false };
+        }
+
+        return { message: 'Lấy báo cáo thành công.', success: true, data: report };
+    } catch (error) {
+        console.error('Error getting workforce report:', error);
+        return { message: 'Lỗi khi lấy báo cáo.', success: false };
     }
 }
 
@@ -433,6 +471,142 @@ export async function adminDeleteBaoCaoNhanLucDLS(reportId: string) {
 // Medicine Value Report (Giá trị thuốc đã sử dụng) Actions
 // ============================================================
 
+const GIA_TRI_THUOC_MONEY_FIELDS = [
+    { name: 'tongGiaTriSuDung', label: 'Tổng giá trị sử dụng thuốc' },
+    { name: 'thuocBietDuocGoc', label: 'Thuốc biệt dược gốc' },
+    { name: 'thuocGeneric', label: 'Thuốc generic' },
+    { name: 'thuocDuocLieu', label: 'Thuốc dược liệu' },
+    { name: 'khangSinh', label: 'Kháng sinh' },
+    { name: 'vacXin', label: 'Vắc xin' },
+    { name: 'sinhPham', label: 'Sinh phẩm' },
+    { name: 'thuocPhongXa', label: 'Thuốc phóng xạ và hợp chất đánh dấu' },
+    { name: 'giaTriBHYT', label: 'Giá trị sử dụng thuốc BHYT' },
+    { name: 'giaTriVienTro', label: 'Giá trị thuốc được viện trợ, viện trợ nhân đạo' },
+] as const;
+
+function normalizeMoneyValue(value: FormDataEntryValue | null, label: string) {
+    const rawValue = String(value ?? '').trim();
+    const valueToNormalize = rawValue === '' ? '0' : rawValue;
+    const normalizedValue = valueToNormalize.includes(',')
+        ? valueToNormalize.replace(/\./g, '').replace(',', '.')
+        : /^\d{1,3}(\.\d{3})+$/.test(valueToNormalize)
+            ? valueToNormalize.replace(/\./g, '')
+            : valueToNormalize;
+
+    if (!/^\d+(\.\d{1,2})?$/.test(normalizedValue)) {
+        return {
+            success: false as const,
+            message: `${label} phải là số không âm và chỉ được có tối đa 2 chữ số thập phân. Ví dụ: 1.234,56.`,
+        };
+    }
+
+    const [integerPart, decimalPart = ''] = normalizedValue.split('.');
+    const trimmedInteger = integerPart.replace(/^0+(?=\d)/, '');
+
+    if (trimmedInteger.length > 18) {
+        return {
+            success: false as const,
+            message: `${label} vượt quá giá trị tối đa cho phép.`,
+        };
+    }
+
+    return {
+        success: true as const,
+        value: `${trimmedInteger}.${decimalPart.padEnd(2, '0')}`,
+    };
+}
+
+function parseGiaTriThuocMoneyValues(formData: FormData) {
+    const values: Record<(typeof GIA_TRI_THUOC_MONEY_FIELDS)[number]['name'], string> = {
+        tongGiaTriSuDung: '0.00',
+        thuocBietDuocGoc: '0.00',
+        thuocGeneric: '0.00',
+        thuocDuocLieu: '0.00',
+        khangSinh: '0.00',
+        vacXin: '0.00',
+        sinhPham: '0.00',
+        thuocPhongXa: '0.00',
+        giaTriBHYT: '0.00',
+        giaTriVienTro: '0.00',
+    };
+
+    for (const field of GIA_TRI_THUOC_MONEY_FIELDS) {
+        const result = normalizeMoneyValue(formData.get(field.name), field.label);
+
+        if (!result.success) {
+            return result;
+        }
+
+        values[field.name] = result.value;
+    }
+
+    return {
+        success: true as const,
+        values,
+    };
+}
+
+export async function getBaoCaoGiaTriThuocById(reportId: string) {
+    const session = await auth();
+    if (!session?.user) return { message: 'Bạn chưa đăng nhập.', success: false };
+
+    const isAdmin = session.user.role === 'ADMIN';
+    if (!isAdmin && !session.user.donViId) {
+        return { message: 'Bạn chưa được gán đơn vị.', success: false };
+    }
+
+    try {
+        const report = await prisma.baoCaoGiaTriThuoc.findFirst({
+            where: {
+                id: reportId,
+                ...(isAdmin ? {} : { donViId: session.user.donViId }),
+            },
+            include: {
+                donVi: {
+                    select: {
+                        tenDonVi: true,
+                    },
+                },
+            },
+        });
+
+        if (!report) {
+            return { message: 'Không tìm thấy báo cáo hoặc bạn không có quyền xem báo cáo này.', success: false };
+        }
+
+        return {
+            message: 'Lấy báo cáo thành công.',
+            success: true,
+            data: {
+                id: report.id,
+                kyBaoCao: report.kyBaoCao,
+                tuNgay: report.tuNgay.toISOString(),
+                denNgay: report.denNgay.toISOString(),
+                tongGiaTriSuDung: report.tongGiaTriSuDung.toString(),
+                thuocBietDuocGoc: report.thuocBietDuocGoc.toString(),
+                thuocGeneric: report.thuocGeneric.toString(),
+                thuocDuocLieu: report.thuocDuocLieu.toString(),
+                khangSinh: report.khangSinh.toString(),
+                vacXin: report.vacXin.toString(),
+                sinhPham: report.sinhPham.toString(),
+                thuocPhongXa: report.thuocPhongXa.toString(),
+                giaTriBHYT: report.giaTriBHYT.toString(),
+                giaTriVienTro: report.giaTriVienTro.toString(),
+                tenTepDinhKem: report.tenTepDinhKem,
+                trangThai: report.trangThai,
+                trangThaiDuyet: report.trangThaiDuyet,
+                lyDoTuChoi: report.lyDoTuChoi,
+                ngayDuyet: report.ngayDuyet?.toISOString() ?? null,
+                createdAt: report.createdAt.toISOString(),
+                donVi: report.donVi,
+            },
+        };
+    } catch (error) {
+        console.error('Error getting medicine value report:', error);
+        return { message: 'Lỗi khi lấy báo cáo.', success: false };
+    }
+}
+
 // Create a new medicine value report (as DRAFT)
 export async function createBaoCaoGiaTriThuoc(prevState: any, formData: FormData) {
     const session = await auth();
@@ -449,23 +623,10 @@ export async function createBaoCaoGiaTriThuoc(prevState: any, formData: FormData
             return { message: 'Ngày kết thúc phải sau ngày bắt đầu.' };
         }
 
-        // Extract medicine values
-        const tongGiaTriSuDung = BigInt(formData.get('tongGiaTriSuDung') as string || '0');
-        const thuocBietDuocGoc = BigInt(formData.get('thuocBietDuocGoc') as string || '0');
-        const thuocGeneric = BigInt(formData.get('thuocGeneric') as string || '0');
-        const thuocDuocLieu = BigInt(formData.get('thuocDuocLieu') as string || '0');
-        const khangSinh = BigInt(formData.get('khangSinh') as string || '0');
-        const vacXin = BigInt(formData.get('vacXin') as string || '0');
-        const sinhPham = BigInt(formData.get('sinhPham') as string || '0');
-        const thuocPhongXa = BigInt(formData.get('thuocPhongXa') as string || '0');
-        const giaTriBHYT = BigInt(formData.get('giaTriBHYT') as string || '0');
-        const giaTriVienTro = BigInt(formData.get('giaTriVienTro') as string || '0');
+        const parsedValues = parseGiaTriThuocMoneyValues(formData);
 
-        // Validation - all values must be non-negative
-        if (tongGiaTriSuDung < 0 || thuocBietDuocGoc < 0 || thuocGeneric < 0 || thuocDuocLieu < 0 ||
-            khangSinh < 0 || vacXin < 0 || sinhPham < 0 || thuocPhongXa < 0 ||
-            giaTriBHYT < 0 || giaTriVienTro < 0) {
-            return { message: 'Giá trị thuốc không thể âm.' };
+        if (!parsedValues.success) {
+            return { message: parsedValues.message };
         }
 
         await prisma.baoCaoGiaTriThuoc.create({
@@ -474,16 +635,7 @@ export async function createBaoCaoGiaTriThuoc(prevState: any, formData: FormData
                 kyBaoCao,
                 tuNgay,
                 denNgay,
-                tongGiaTriSuDung,
-                thuocBietDuocGoc,
-                thuocGeneric,
-                thuocDuocLieu,
-                khangSinh,
-                vacXin,
-                sinhPham,
-                thuocPhongXa,
-                giaTriBHYT,
-                giaTriVienTro,
+                ...(parsedValues.values as any),
                 trangThai: 'DRAFT',
             },
         });
@@ -604,21 +756,10 @@ export async function updateBaoCaoGiaTriThuoc(reportId: string, formData: FormDa
             return { message: 'Ngày kết thúc phải sau ngày bắt đầu.' };
         }
 
-        const tongGiaTriSuDung = BigInt(formData.get('tongGiaTriSuDung') as string || '0');
-        const thuocBietDuocGoc = BigInt(formData.get('thuocBietDuocGoc') as string || '0');
-        const thuocGeneric = BigInt(formData.get('thuocGeneric') as string || '0');
-        const thuocDuocLieu = BigInt(formData.get('thuocDuocLieu') as string || '0');
-        const khangSinh = BigInt(formData.get('khangSinh') as string || '0');
-        const vacXin = BigInt(formData.get('vacXin') as string || '0');
-        const sinhPham = BigInt(formData.get('sinhPham') as string || '0');
-        const thuocPhongXa = BigInt(formData.get('thuocPhongXa') as string || '0');
-        const giaTriBHYT = BigInt(formData.get('giaTriBHYT') as string || '0');
-        const giaTriVienTro = BigInt(formData.get('giaTriVienTro') as string || '0');
+        const parsedValues = parseGiaTriThuocMoneyValues(formData);
 
-        if (tongGiaTriSuDung < 0 || thuocBietDuocGoc < 0 || thuocGeneric < 0 || thuocDuocLieu < 0 ||
-            khangSinh < 0 || vacXin < 0 || sinhPham < 0 || thuocPhongXa < 0 ||
-            giaTriBHYT < 0 || giaTriVienTro < 0) {
-            return { message: 'Giá trị thuốc không thể âm.' };
+        if (!parsedValues.success) {
+            return { message: parsedValues.message };
         }
 
         await prisma.baoCaoGiaTriThuoc.update({
@@ -627,16 +768,7 @@ export async function updateBaoCaoGiaTriThuoc(reportId: string, formData: FormDa
                 kyBaoCao,
                 tuNgay,
                 denNgay,
-                tongGiaTriSuDung,
-                thuocBietDuocGoc,
-                thuocGeneric,
-                thuocDuocLieu,
-                khangSinh,
-                vacXin,
-                sinhPham,
-                thuocPhongXa,
-                giaTriBHYT,
-                giaTriVienTro,
+                ...(parsedValues.values as any),
             },
         });
 
@@ -771,11 +903,104 @@ export async function adminDeleteBaoCaoGiaTriThuoc(reportId: string) {
 // ============================================================
 
 // Helper function to calculate ratios
-function calculateRatio(numerator: number | bigint, denominator: number | bigint): number {
-    if (denominator === 0 || denominator === BigInt(0)) return 0;
+function calculateRatio(numerator: number | bigint | string, denominator: number | bigint | string): number {
     const num = typeof numerator === 'bigint' ? Number(numerator) : numerator;
     const den = typeof denominator === 'bigint' ? Number(denominator) : denominator;
-    return (num / den) * 100;
+    const numericNum = typeof num === 'string' ? Number(num) : num;
+    const numericDen = typeof den === 'string' ? Number(den) : den;
+
+    if (!Number.isFinite(numericDen) || numericDen === 0) return 0;
+    return (numericNum / numericDen) * 100;
+}
+
+function decimalStringToCents(value: string) {
+    const [integerPart, decimalPart = ''] = value.split('.');
+    return BigInt(integerPart) * BigInt(100) + BigInt(decimalPart.padEnd(2, '0').slice(0, 2));
+}
+
+function parseThuocTrongNuocMoneyValues(formData: FormData) {
+    const totalResult = normalizeMoneyValue(
+        formData.get('tongSoTienThuoc'),
+        'Tổng số tiền thuốc sử dụng tại cơ sở y tế'
+    );
+
+    if (!totalResult.success) {
+        return totalResult;
+    }
+
+    const domesticResult = normalizeMoneyValue(
+        formData.get('tongSoTienThuocTrongNuoc'),
+        'Tổng số tiền thuốc sản xuất trong nước sử dụng tại cơ sở y tế'
+    );
+
+    if (!domesticResult.success) {
+        return domesticResult;
+    }
+
+    return {
+        success: true as const,
+        values: {
+            tongSoTienThuoc: totalResult.value,
+            tongSoTienThuocTrongNuoc: domesticResult.value,
+        },
+    };
+}
+
+export async function getBaoCaoThuocTrongNuocById(reportId: string) {
+    const session = await auth();
+    if (!session?.user) return { message: 'Bạn chưa đăng nhập.', success: false };
+
+    const isAdmin = session.user.role === 'ADMIN';
+    if (!isAdmin && !session.user.donViId) {
+        return { message: 'Bạn chưa được gán đơn vị.', success: false };
+    }
+
+    try {
+        const report = await prisma.baoCaoThuocTrongNuoc.findFirst({
+            where: {
+                id: reportId,
+                ...(isAdmin ? {} : { donViId: session.user.donViId }),
+            },
+            include: {
+                donVi: {
+                    select: {
+                        tenDonVi: true,
+                    },
+                },
+            },
+        });
+
+        if (!report) {
+            return { message: 'Không tìm thấy báo cáo hoặc bạn không có quyền xem báo cáo này.', success: false };
+        }
+
+        return {
+            message: 'Lấy báo cáo thành công.',
+            success: true,
+            data: {
+                id: report.id,
+                kyBaoCao: report.kyBaoCao,
+                tuNgay: report.tuNgay.toISOString(),
+                denNgay: report.denNgay.toISOString(),
+                soLuongThuocTrungThau: report.soLuongThuocTrungThau,
+                soLuongThuocTrongNuocTrungThau: report.soLuongThuocTrongNuocTrungThau,
+                tyLeMathangThuocTrongNuoc: report.tyLeMathangThuocTrongNuoc,
+                tongSoTienThuoc: report.tongSoTienThuoc.toString(),
+                tongSoTienThuocTrongNuoc: report.tongSoTienThuocTrongNuoc.toString(),
+                tyLeGiaTriThuocTrongNuoc: report.tyLeGiaTriThuocTrongNuoc,
+                tenTepDinhKem: report.tenTepDinhKem,
+                trangThai: report.trangThai,
+                trangThaiDuyet: report.trangThaiDuyet,
+                lyDoTuChoi: report.lyDoTuChoi,
+                ngayDuyet: report.ngayDuyet?.toISOString() ?? null,
+                createdAt: report.createdAt.toISOString(),
+                donVi: report.donVi,
+            },
+        };
+    } catch (error) {
+        console.error('Error getting domestic medicine report:', error);
+        return { message: 'Lỗi khi lấy báo cáo.', success: false };
+    }
 }
 
 // Create a new domestic medicine usage report (as DRAFT)
@@ -798,13 +1023,16 @@ export async function createBaoCaoThuocTrongNuoc(prevState: any, formData: FormD
         const soLuongThuocTrungThau = parseInt(formData.get('soLuongThuocTrungThau') as string || '0');
         const soLuongThuocTrongNuocTrungThau = parseInt(formData.get('soLuongThuocTrongNuocTrungThau') as string || '0');
 
-        // Extract value metrics
-        const tongSoTienThuoc = BigInt(formData.get('tongSoTienThuoc') as string || '0');
-        const tongSoTienThuocTrongNuoc = BigInt(formData.get('tongSoTienThuocTrongNuoc') as string || '0');
+        const parsedMoneyValues = parseThuocTrongNuocMoneyValues(formData);
+
+        if (!parsedMoneyValues.success) {
+            return { message: parsedMoneyValues.message };
+        }
+
+        const { tongSoTienThuoc, tongSoTienThuocTrongNuoc } = parsedMoneyValues.values;
 
         // Validation - all values must be non-negative
-        if (soLuongThuocTrungThau < 0 || soLuongThuocTrongNuocTrungThau < 0 ||
-            tongSoTienThuoc < 0 || tongSoTienThuocTrongNuoc < 0) {
+        if (soLuongThuocTrungThau < 0 || soLuongThuocTrongNuocTrungThau < 0) {
             return { message: 'Giá trị không thể âm.' };
         }
 
@@ -813,7 +1041,7 @@ export async function createBaoCaoThuocTrongNuoc(prevState: any, formData: FormD
             return { message: 'Số lượng thuốc trong nước không thể lớn hơn tổng số lượng.' };
         }
 
-        if (tongSoTienThuocTrongNuoc > tongSoTienThuoc) {
+        if (decimalStringToCents(tongSoTienThuocTrongNuoc) > decimalStringToCents(tongSoTienThuoc)) {
             return { message: 'Giá trị thuốc trong nước không thể lớn hơn tổng giá trị.' };
         }
 
@@ -830,8 +1058,8 @@ export async function createBaoCaoThuocTrongNuoc(prevState: any, formData: FormD
                 soLuongThuocTrungThau,
                 soLuongThuocTrongNuocTrungThau,
                 tyLeMathangThuocTrongNuoc,
-                tongSoTienThuoc,
-                tongSoTienThuocTrongNuoc,
+                tongSoTienThuoc: tongSoTienThuoc as any,
+                tongSoTienThuocTrongNuoc: tongSoTienThuocTrongNuoc as any,
                 tyLeGiaTriThuocTrongNuoc,
                 trangThai: 'DRAFT',
             },
@@ -955,11 +1183,15 @@ export async function updateBaoCaoThuocTrongNuoc(reportId: string, formData: For
 
         const soLuongThuocTrungThau = parseInt(formData.get('soLuongThuocTrungThau') as string || '0');
         const soLuongThuocTrongNuocTrungThau = parseInt(formData.get('soLuongThuocTrongNuocTrungThau') as string || '0');
-        const tongSoTienThuoc = BigInt(formData.get('tongSoTienThuoc') as string || '0');
-        const tongSoTienThuocTrongNuoc = BigInt(formData.get('tongSoTienThuocTrongNuoc') as string || '0');
+        const parsedMoneyValues = parseThuocTrongNuocMoneyValues(formData);
 
-        if (soLuongThuocTrungThau < 0 || soLuongThuocTrongNuocTrungThau < 0 ||
-            tongSoTienThuoc < 0 || tongSoTienThuocTrongNuoc < 0) {
+        if (!parsedMoneyValues.success) {
+            return { message: parsedMoneyValues.message };
+        }
+
+        const { tongSoTienThuoc, tongSoTienThuocTrongNuoc } = parsedMoneyValues.values;
+
+        if (soLuongThuocTrungThau < 0 || soLuongThuocTrongNuocTrungThau < 0) {
             return { message: 'Giá trị không thể âm.' };
         }
 
@@ -967,7 +1199,7 @@ export async function updateBaoCaoThuocTrongNuoc(reportId: string, formData: For
             return { message: 'Số lượng thuốc trong nước không thể lớn hơn tổng số lượng.' };
         }
 
-        if (tongSoTienThuocTrongNuoc > tongSoTienThuoc) {
+        if (decimalStringToCents(tongSoTienThuocTrongNuoc) > decimalStringToCents(tongSoTienThuoc)) {
             return { message: 'Giá trị thuốc trong nước không thể lớn hơn tổng giá trị.' };
         }
 
@@ -984,8 +1216,8 @@ export async function updateBaoCaoThuocTrongNuoc(reportId: string, formData: For
                 soLuongThuocTrungThau,
                 soLuongThuocTrongNuocTrungThau,
                 tyLeMathangThuocTrongNuoc,
-                tongSoTienThuoc,
-                tongSoTienThuocTrongNuoc,
+                tongSoTienThuoc: tongSoTienThuoc as any,
+                tongSoTienThuocTrongNuoc: tongSoTienThuocTrongNuoc as any,
                 tyLeGiaTriThuocTrongNuoc,
             },
         });
@@ -1420,3 +1652,332 @@ export async function adminDeleteBaoCaoHeThongCungUng(reportId: string) {
     }
 }
 
+// ============================================================
+// Medicine Quality Report (Chất lượng thuốc, nguyên liệu làm thuốc) Actions
+// ============================================================
+
+const CHAT_LUONG_ROUTE = '/bao-cao/tt25/chat-luong-thuoc-nguyen-lieu';
+
+function isValidDate(value: Date) {
+    return !Number.isNaN(value.getTime());
+}
+
+function parseChatLuongDataFromForm(formData: FormData): { data?: ChatLuongData; message?: string } {
+    const rawValue = formData.get('duLieu');
+    if (typeof rawValue !== 'string') {
+        return { message: 'Dữ liệu bảng báo cáo không hợp lệ.' };
+    }
+
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(rawValue);
+    } catch {
+        return { message: 'Dữ liệu bảng báo cáo không hợp lệ.' };
+    }
+
+    const source = parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {};
+    const data = createEmptyChatLuongData();
+
+    for (const row of CHAT_LUONG_ROWS) {
+        const sourceRow = source[row.key];
+        const rowValues = sourceRow && typeof sourceRow === 'object' ? sourceRow as Record<string, unknown> : {};
+
+        for (const column of CHAT_LUONG_COLUMNS) {
+            const numericValue = Number(rowValues[column.key] ?? 0);
+            if (!Number.isFinite(numericValue) || numericValue < 0) {
+                return { message: 'Dữ liệu bảng báo cáo phải là số không âm.' };
+            }
+            if (row.valueType === 'percent' && numericValue > 100) {
+                return { message: 'Tỷ lệ phần trăm không được lớn hơn 100%.' };
+            }
+            data[row.key][column.key] = numericValue;
+        }
+    }
+
+    return { data };
+}
+
+export async function createBaoCaoChatLuongThuocNguyenLieu(prevState: any, formData: FormData) {
+    const session = await auth();
+    if (!session?.user?.donViId) return { message: 'Bạn chưa đăng nhập.' };
+
+    try {
+        const kyBaoCao = formData.get('kyBaoCao') as string;
+        const tuNgay = new Date(formData.get('tuNgay') as string);
+        const denNgay = new Date(formData.get('denNgay') as string);
+        const parsedData = parseChatLuongDataFromForm(formData);
+
+        if (kyBaoCao !== 'KY_1' && kyBaoCao !== 'KY_2') {
+            return { message: 'Kỳ báo cáo không hợp lệ.' };
+        }
+        if (!isValidDate(tuNgay) || !isValidDate(denNgay)) {
+            return { message: 'Vui lòng điền đầy đủ thông tin ngày.' };
+        }
+        if (tuNgay >= denNgay) {
+            return { message: 'Ngày kết thúc phải sau ngày bắt đầu.' };
+        }
+        if (!parsedData.data) {
+            return { message: parsedData.message || 'Dữ liệu bảng báo cáo không hợp lệ.' };
+        }
+
+        await prisma.baoCaoChatLuongThuocNguyenLieu.create({
+            data: {
+                donViId: session.user.donViId,
+                kyBaoCao,
+                tuNgay,
+                denNgay,
+                duLieu: parsedData.data,
+                trangThai: 'DRAFT',
+            },
+        });
+
+        revalidatePath(CHAT_LUONG_ROUTE);
+        return { message: 'Tạo báo cáo thành công!', success: true };
+    } catch (error) {
+        console.error('Error creating medicine quality report:', error);
+        return { message: 'Lỗi khi tạo báo cáo. Vui lòng thử lại.' };
+    }
+}
+
+export async function getBaoCaoChatLuongThuocNguyenLieuById(reportId: string) {
+    const session = await auth();
+    if (!session?.user) return { message: 'Bạn chưa đăng nhập.', success: false };
+
+    const isAdmin = session.user.role === 'ADMIN';
+    if (!isAdmin && !session.user.donViId) {
+        return { message: 'Bạn chưa được gán đơn vị.', success: false };
+    }
+
+    try {
+        const report = await prisma.baoCaoChatLuongThuocNguyenLieu.findFirst({
+            where: {
+                id: reportId,
+                ...(isAdmin ? {} : { donViId: session.user.donViId }),
+            },
+            include: {
+                donVi: {
+                    select: {
+                        tenDonVi: true,
+                    },
+                },
+            },
+        });
+
+        if (!report) {
+            return { message: 'Không tìm thấy báo cáo hoặc bạn không có quyền xem báo cáo này.', success: false };
+        }
+
+        return {
+            message: 'Lấy báo cáo thành công.',
+            success: true,
+            data: {
+                id: report.id,
+                kyBaoCao: report.kyBaoCao,
+                tuNgay: report.tuNgay.toISOString(),
+                denNgay: report.denNgay.toISOString(),
+                duLieu: normalizeChatLuongData(report.duLieu),
+                trangThai: report.trangThai,
+                trangThaiDuyet: report.trangThaiDuyet,
+                lyDoTuChoi: report.lyDoTuChoi,
+                ngayDuyet: report.ngayDuyet?.toISOString() ?? null,
+                createdAt: report.createdAt.toISOString(),
+                donVi: report.donVi,
+            },
+        };
+    } catch (error) {
+        console.error('Error getting medicine quality report:', error);
+        return { message: 'Lỗi khi lấy báo cáo.', success: false };
+    }
+}
+
+export async function updateBaoCaoChatLuongThuocNguyenLieu(reportId: string, formData: FormData) {
+    const session = await auth();
+    if (!session?.user?.donViId) return { message: 'Bạn chưa đăng nhập.' };
+
+    try {
+        const report = await prisma.baoCaoChatLuongThuocNguyenLieu.findUnique({
+            where: { id: reportId },
+        });
+
+        if (!report) return { message: 'Không tìm thấy báo cáo.' };
+        if (report.donViId !== session.user.donViId) return { message: 'Bạn không có quyền thao tác báo cáo này.' };
+        if (report.trangThai !== 'DRAFT') return { message: 'Chỉ có thể chỉnh sửa báo cáo ở trạng thái nháp.' };
+
+        const kyBaoCao = formData.get('kyBaoCao') as string;
+        const tuNgay = new Date(formData.get('tuNgay') as string);
+        const denNgay = new Date(formData.get('denNgay') as string);
+        const parsedData = parseChatLuongDataFromForm(formData);
+
+        if (kyBaoCao !== 'KY_1' && kyBaoCao !== 'KY_2') {
+            return { message: 'Kỳ báo cáo không hợp lệ.' };
+        }
+        if (!isValidDate(tuNgay) || !isValidDate(denNgay)) {
+            return { message: 'Vui lòng điền đầy đủ thông tin ngày.' };
+        }
+        if (tuNgay >= denNgay) {
+            return { message: 'Ngày kết thúc phải sau ngày bắt đầu.' };
+        }
+        if (!parsedData.data) {
+            return { message: parsedData.message || 'Dữ liệu bảng báo cáo không hợp lệ.' };
+        }
+
+        await prisma.baoCaoChatLuongThuocNguyenLieu.update({
+            where: { id: reportId },
+            data: {
+                kyBaoCao,
+                tuNgay,
+                denNgay,
+                duLieu: parsedData.data,
+            },
+        });
+
+        revalidatePath(CHAT_LUONG_ROUTE);
+        return { message: 'Cập nhật báo cáo thành công!', success: true };
+    } catch (error) {
+        console.error('Error updating medicine quality report:', error);
+        return { message: 'Lỗi khi cập nhật báo cáo. Vui lòng thử lại.' };
+    }
+}
+
+export async function submitBaoCaoChatLuongThuocNguyenLieu(reportId: string) {
+    const session = await auth();
+    if (!session?.user?.donViId) return { message: 'Bạn chưa đăng nhập.', success: false };
+
+    try {
+        const report = await prisma.baoCaoChatLuongThuocNguyenLieu.findUnique({
+            where: { id: reportId },
+        });
+
+        if (!report) return { message: 'Không tìm thấy báo cáo.', success: false };
+        if (report.donViId !== session.user.donViId) return { message: 'Bạn không có quyền thao tác báo cáo này.', success: false };
+        if (report.trangThai !== 'DRAFT') return { message: 'Chỉ có thể nộp báo cáo ở trạng thái nháp.', success: false };
+
+        await prisma.baoCaoChatLuongThuocNguyenLieu.update({
+            where: { id: reportId },
+            data: {
+                trangThai: 'SUBMITTED',
+                trangThaiDuyet: 'PENDING',
+            },
+        });
+
+        revalidatePath(CHAT_LUONG_ROUTE);
+        return { message: 'Nộp báo cáo thành công!', success: true };
+    } catch (error) {
+        console.error('Error submitting medicine quality report:', error);
+        return { message: 'Lỗi khi nộp báo cáo. Vui lòng thử lại.', success: false };
+    }
+}
+
+export async function deleteBaoCaoChatLuongThuocNguyenLieu(reportId: string) {
+    const session = await auth();
+    if (!session?.user?.donViId) return { message: 'Bạn chưa đăng nhập.' };
+
+    try {
+        const report = await prisma.baoCaoChatLuongThuocNguyenLieu.findUnique({
+            where: { id: reportId },
+        });
+
+        if (!report) return { message: 'Không tìm thấy báo cáo.' };
+        if (report.donViId !== session.user.donViId) return { message: 'Bạn không có quyền thao tác báo cáo này.' };
+        if (report.trangThai !== 'DRAFT') return { message: 'Chỉ có thể xóa báo cáo ở trạng thái nháp.' };
+
+        await prisma.baoCaoChatLuongThuocNguyenLieu.delete({
+            where: { id: reportId },
+        });
+
+        revalidatePath(CHAT_LUONG_ROUTE);
+        return { message: 'Xóa báo cáo thành công!', success: true };
+    } catch (error) {
+        console.error('Error deleting medicine quality report:', error);
+        return { message: 'Lỗi khi xóa báo cáo. Vui lòng thử lại.' };
+    }
+}
+
+export async function approveBaoCaoChatLuongThuocNguyenLieu(reportId: string) {
+    const session = await auth();
+    if (session?.user?.role !== 'ADMIN') return { message: 'Bạn không có quyền thực hiện thao tác này.' };
+
+    try {
+        const report = await prisma.baoCaoChatLuongThuocNguyenLieu.findUnique({
+            where: { id: reportId },
+        });
+
+        if (!report) return { message: 'Không tìm thấy báo cáo.' };
+        if (report.trangThai !== 'SUBMITTED' || report.trangThaiDuyet !== 'PENDING') {
+            return { message: 'Chỉ có thể duyệt báo cáo đã nộp và đang chờ duyệt.' };
+        }
+
+        await prisma.baoCaoChatLuongThuocNguyenLieu.update({
+            where: { id: reportId },
+            data: {
+                trangThaiDuyet: 'APPROVED',
+                ngayDuyet: new Date(),
+                lyDoTuChoi: null,
+            },
+        });
+
+        revalidatePath(CHAT_LUONG_ROUTE);
+        return { message: 'Duyệt báo cáo thành công!', success: true };
+    } catch (error) {
+        console.error('Error approving medicine quality report:', error);
+        return { message: 'Lỗi khi duyệt báo cáo. Vui lòng thử lại.' };
+    }
+}
+
+export async function rejectBaoCaoChatLuongThuocNguyenLieu(reportId: string, lyDoTuChoi: string) {
+    const session = await auth();
+    if (session?.user?.role !== 'ADMIN') return { message: 'Bạn không có quyền thực hiện thao tác này.' };
+
+    if (!lyDoTuChoi || lyDoTuChoi.trim() === '') {
+        return { message: 'Vui lòng nhập lý do từ chối.' };
+    }
+
+    try {
+        const report = await prisma.baoCaoChatLuongThuocNguyenLieu.findUnique({
+            where: { id: reportId },
+        });
+
+        if (!report) return { message: 'Không tìm thấy báo cáo.' };
+        if (report.trangThai !== 'SUBMITTED' || report.trangThaiDuyet !== 'PENDING') {
+            return { message: 'Chỉ có thể từ chối báo cáo đã nộp và đang chờ duyệt.' };
+        }
+
+        await prisma.baoCaoChatLuongThuocNguyenLieu.update({
+            where: { id: reportId },
+            data: {
+                trangThaiDuyet: 'REJECTED',
+                lyDoTuChoi: lyDoTuChoi.trim(),
+                ngayDuyet: new Date(),
+            },
+        });
+
+        revalidatePath(CHAT_LUONG_ROUTE);
+        return { message: 'Đã từ chối báo cáo.', success: true };
+    } catch (error) {
+        console.error('Error rejecting medicine quality report:', error);
+        return { message: 'Lỗi khi từ chối báo cáo. Vui lòng thử lại.' };
+    }
+}
+
+export async function adminDeleteBaoCaoChatLuongThuocNguyenLieu(reportId: string) {
+    const session = await auth();
+    if (session?.user?.role !== 'ADMIN') return { message: 'Bạn không có quyền thực hiện thao tác này.' };
+
+    try {
+        const report = await prisma.baoCaoChatLuongThuocNguyenLieu.findUnique({
+            where: { id: reportId },
+        });
+
+        if (!report) return { message: 'Không tìm thấy báo cáo.' };
+
+        await prisma.baoCaoChatLuongThuocNguyenLieu.delete({
+            where: { id: reportId },
+        });
+
+        revalidatePath(CHAT_LUONG_ROUTE);
+        return { message: 'Xóa báo cáo thành công!', success: true };
+    } catch (error) {
+        console.error('Error deleting medicine quality report:', error);
+        return { message: 'Lỗi khi xóa báo cáo. Vui lòng thử lại.' };
+    }
+}

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import ClientEmailLink from './ClientEmailLink';
 
 export default function Footer() {
     return (
@@ -43,7 +44,12 @@ export default function Footer() {
                                 <span className="font-semibold">Địa chỉ:</span> 71 Lý Tự Trọng, Phường Ninh Kiều, TP.Cần Thơ
                             </p>
                             <p>
-                                <span className="font-semibold">Email:</span> nvdcantho@gmail.com
+                                <span className="font-semibold">Email:</span>{' '}
+                                <ClientEmailLink
+                                    user="nvdcantho"
+                                    domain="gmail.com"
+                                    className="hover:text-white hover:underline"
+                                />
                             </p>
                             <p>
                                 <span className="font-semibold">Điện thoại:</span> 00000

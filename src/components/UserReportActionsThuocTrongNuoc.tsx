@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Send, Pencil, Trash2 } from 'lucide-react';
+import { Eye, Loader2, Send, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
     AlertDialog,
@@ -14,9 +14,9 @@ import {
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useRouter } from 'next/navigation';
-import { submitBaoCaoThuocTrongNuoc, deleteBaoCaoThuocTrongNuoc } from '@/lib/actions/bao-cao';
+import { submitBaoCaoThuocTrongNuoc, deleteBaoCaoThuocTrongNuoc, getBaoCaoThuocTrongNuocById } from '@/lib/actions/bao-cao';
 import { toast } from 'sonner';
-import FileUploadModal from './FileUploadModal';
+import ThuocTrongNuocReportViewDialog, { type ThuocTrongNuocReport } from './ThuocTrongNuocReportViewDialog';
 
 interface UserReportActionsThuocTrongNuocProps {
     reportId: string;
@@ -29,24 +29,41 @@ export default function UserReportActionsThuocTrongNuoc({
 }: UserReportActionsThuocTrongNuocProps) {
     const router = useRouter();
     const [isPending, startTransition] = useTransition();
-    const [showFileUploadModal, setShowFileUploadModal] = useState(false);
+    const [isViewLoading, setIsViewLoading] = useState(false);
+    const [showViewDialog, setShowViewDialog] = useState(false);
+    const [reportData, setReportData] = useState<ThuocTrongNuocReport | null>(null);
+    const [showSubmitDialog, setShowSubmitDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
-    // Only show actions for DRAFT reports
     const isDraft = trangThai === 'DRAFT';
-    if (!isDraft) return null;
 
-    const handleSubmitWithFile = async (file: File | null) => {
-        startTransition(async () => {
-            const formData = new FormData();
-            if (file) {
-                formData.append('file', file);
+    const handleView = async () => {
+        setShowViewDialog(true);
+        setIsViewLoading(true);
+
+        try {
+            const result = await getBaoCaoThuocTrongNuocById(reportId);
+            if (result.success && result.data) {
+                setReportData(result.data);
+            } else {
+                toast.error(result.message || 'Không thể tải báo cáo');
+                setShowViewDialog(false);
             }
+        } catch (error) {
+            console.error('Error loading domestic medicine report:', error);
+            toast.error('Có lỗi xảy ra khi tải báo cáo');
+            setShowViewDialog(false);
+        } finally {
+            setIsViewLoading(false);
+        }
+    };
 
-            const result = await submitBaoCaoThuocTrongNuoc(reportId, formData);
+    const handleSubmit = () => {
+        startTransition(async () => {
+            const result = await submitBaoCaoThuocTrongNuoc(reportId);
             if (result.success) {
                 toast.success(result.message);
-                setShowFileUploadModal(false);
+                setShowSubmitDialog(false);
                 router.refresh();
             } else {
                 toast.error(result.message);
@@ -73,48 +90,90 @@ export default function UserReportActionsThuocTrongNuoc({
 
     return (
         <div className="flex items-center gap-2">
-            {/* Submit Button */}
-            <Button
-                size="sm"
-                variant="default"
-                onClick={() => setShowFileUploadModal(true)}
-                disabled={isPending}
-                className="bg-blue-600 hover:bg-blue-700"
-            >
-                <Send className="h-4 w-4 mr-1" />
-                Nộp báo cáo
-            </Button>
-
-            {/* Edit Button */}
             <Button
                 size="sm"
                 variant="outline"
-                onClick={handleEdit}
-                disabled={isPending}
-                className="border-yellow-500 text-yellow-600 hover:bg-yellow-50"
+                onClick={handleView}
+                disabled={isViewLoading}
+                className="border-gray-300 text-gray-700 hover:bg-gray-50"
             >
-                <Pencil className="h-4 w-4 mr-1" />
-                Sửa
+                {isViewLoading ? (
+                    <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                ) : (
+                    <Eye className="h-4 w-4 mr-1" />
+                )}
+                Xem
             </Button>
+
+            {/* Submit Button */}
+            {isDraft && (
+                <Button
+                    size="sm"
+                    variant="default"
+                    onClick={() => setShowSubmitDialog(true)}
+                    disabled={isPending}
+                    className="bg-blue-600 hover:bg-blue-700"
+                >
+                    <Send className="h-4 w-4 mr-1" />
+                    Nộp báo cáo
+                </Button>
+            )}
+
+            {/* Edit Button */}
+            {isDraft && (
+                <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleEdit}
+                    disabled={isPending}
+                    className="border-yellow-500 text-yellow-600 hover:bg-yellow-50"
+                >
+                    <Pencil className="h-4 w-4 mr-1" />
+                    Sửa
+                </Button>
+            )}
 
             {/* Delete Button */}
-            <Button
-                size="sm"
-                variant="destructive"
-                onClick={() => setShowDeleteDialog(true)}
-                disabled={isPending}
-            >
-                <Trash2 className="h-4 w-4 mr-1" />
-                Xóa
-            </Button>
+            {isDraft && (
+                <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => setShowDeleteDialog(true)}
+                    disabled={isPending}
+                >
+                    <Trash2 className="h-4 w-4 mr-1" />
+                    Xóa
+                </Button>
+            )}
 
-            {/* File Upload Modal */}
-            <FileUploadModal
-                isOpen={showFileUploadModal}
-                onClose={() => setShowFileUploadModal(false)}
-                onSubmit={handleSubmitWithFile}
-                isLoading={isPending}
+            <ThuocTrongNuocReportViewDialog
+                open={showViewDialog}
+                onOpenChange={setShowViewDialog}
+                report={reportData}
+                isLoading={isViewLoading}
             />
+
+            {/* Submit Confirmation Dialog */}
+            <AlertDialog open={showSubmitDialog} onOpenChange={setShowSubmitDialog}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Xác nhận nộp báo cáo</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Bạn có chắc chắn muốn nộp báo cáo này? Sau khi nộp, bạn không thể chỉnh sửa cho đến khi được quản trị viên duyệt hoặc từ chối.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={isPending}>Hủy</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={handleSubmit}
+                            disabled={isPending}
+                            className="bg-blue-600 hover:bg-blue-700"
+                        >
+                            {isPending ? 'Đang nộp...' : 'Nộp báo cáo'}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             {/* Delete Confirmation Dialog */}
             <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>

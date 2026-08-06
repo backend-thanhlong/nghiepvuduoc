@@ -4,6 +4,7 @@ import { useFormStatus } from 'react-dom';
 import { useActionState } from 'react';
 import { createBaoCaoThuocTrongNuoc } from '@/lib/actions/bao-cao';
 import { useEffect, useRef, useState } from 'react';
+import GiaTriThuocMoneyInput from './GiaTriThuocMoneyInput';
 
 const initialState = {
     message: '',
@@ -194,14 +195,10 @@ export default function BaoCaoThuocTrongNuocForm({ donViTen }: { donViTen?: stri
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Tổng số tiền thuốc sử dụng tại cơ sở y tế (VNĐ) <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
+                            <GiaTriThuocMoneyInput
                                 name="tongSoTienThuoc"
-                                min="0"
-                                defaultValue="0"
-                                onChange={(e) => setGiaTriTotal(parseInt(e.target.value) || 0)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
+                                resetSignal={state?.success}
+                                onStandardValueChange={(value) => setGiaTriTotal(Number(value) || 0)}
                             />
                         </div>
 
@@ -210,14 +207,10 @@ export default function BaoCaoThuocTrongNuocForm({ donViTen }: { donViTen?: stri
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Tổng số tiền thuốc sản xuất trong nước sử dụng tại cơ sở y tế (VNĐ) <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="number"
+                            <GiaTriThuocMoneyInput
                                 name="tongSoTienThuocTrongNuoc"
-                                min="0"
-                                defaultValue="0"
-                                onChange={(e) => setGiaTriTrongNuoc(parseInt(e.target.value) || 0)}
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-blue-500"
-                                required
+                                resetSignal={state?.success}
+                                onStandardValueChange={(value) => setGiaTriTrongNuoc(Number(value) || 0)}
                             />
                         </div>
 

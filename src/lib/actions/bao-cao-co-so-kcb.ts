@@ -5,6 +5,10 @@ import { auth } from '@/auth';
 import { revalidatePath } from 'next/cache';
 import { uploadFileToMinio } from '@/lib/minio-client';
 
+const VALID_KY_BAO_CAO = new Set(['KY_1', 'KY_2']);
+const MIN_REPORT_YEAR = 1900;
+const MAX_REPORT_YEAR = 2100;
+
 type MedicineInventoryItem = {
     stt: number;
     hoatChat: string;
@@ -15,13 +19,31 @@ type MedicineInventoryItem = {
     nongDoHamLuong: string;
     quyCachDongGoi: string;
     donViTinh: string;
-    tonKhoKyTruoc: bigint;
-    nhapTrongKy: bigint;
-    tongSo: bigint;
-    xuatTrongKy: bigint;
-    haoHut: bigint;
-    tonKhoCuoiKy: bigint;
+    tonKhoKyTruoc: string;
+    nhapTrongKy: string;
+    tongSo: string;
+    xuatTrongKy: string;
+    haoHut: string;
+    tonKhoCuoiKy: string;
 };
+
+function isValidKyBaoCao(kyBaoCao: string) {
+    return VALID_KY_BAO_CAO.has(kyBaoCao);
+}
+
+function normalizeReportDate(value: Date) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return null;
+    }
+
+    const year = date.getFullYear();
+    if (year < MIN_REPORT_YEAR || year > MAX_REPORT_YEAR) {
+        return null;
+    }
+
+    return date;
+}
 
 /**
  * Create a new medical facility report with Step 1 data
@@ -41,16 +63,32 @@ export async function createBaoCaoCoSoKCB(data: {
             return { success: false, message: 'Bạn chưa đăng nhập hoặc không có đơn vị.' };
         }
 
+        if (!isValidKyBaoCao(data.kyBaoCao)) {
+            return { success: false, message: 'Kỳ báo cáo chỉ được phép là Kỳ 1 hoặc Kỳ 2.' };
+        }
+
+        const tuNgay = normalizeReportDate(data.tuNgay);
+        const denNgay = normalizeReportDate(data.denNgay);
+        const ngayBaoCao = normalizeReportDate(data.ngayBaoCao);
+
+        if (!tuNgay || !denNgay || !ngayBaoCao) {
+            return { success: false, message: `Ngày báo cáo không hợp lệ. Vui lòng nhập ngày từ năm ${MIN_REPORT_YEAR} đến ${MAX_REPORT_YEAR}.` };
+        }
+
+        if (tuNgay > denNgay) {
+            return { success: false, message: 'Ngày kết thúc phải sau ngày bắt đầu.' };
+        }
+
         const baoCao = await prisma.baoCaoCoSoKCB.create({
             data: {
                 donViId: session.user.donViId,
                 kyBaoCao: data.kyBaoCao,
-                tuNgay: new Date(data.tuNgay),
-                denNgay: new Date(data.denNgay),
+                tuNgay,
+                denNgay,
                 tenCoSo: data.tenCoSo,
                 soVanBan: data.soVanBan,
                 daiDienDonVi: data.daiDienDonVi,
-                ngayBaoCao: new Date(data.ngayBaoCao),
+                ngayBaoCao,
                 signed: false,
             },
         });
@@ -84,16 +122,32 @@ export async function updateBaoCaoStep1(
             return { success: false, message: 'Bạn chưa đăng nhập.' };
         }
 
+        if (!isValidKyBaoCao(data.kyBaoCao)) {
+            return { success: false, message: 'Kỳ báo cáo chỉ được phép là Kỳ 1 hoặc Kỳ 2.' };
+        }
+
+        const tuNgay = normalizeReportDate(data.tuNgay);
+        const denNgay = normalizeReportDate(data.denNgay);
+        const ngayBaoCao = normalizeReportDate(data.ngayBaoCao);
+
+        if (!tuNgay || !denNgay || !ngayBaoCao) {
+            return { success: false, message: `Ngày báo cáo không hợp lệ. Vui lòng nhập ngày từ năm ${MIN_REPORT_YEAR} đến ${MAX_REPORT_YEAR}.` };
+        }
+
+        if (tuNgay > denNgay) {
+            return { success: false, message: 'Ngày kết thúc phải sau ngày bắt đầu.' };
+        }
+
         const baoCao = await prisma.baoCaoCoSoKCB.update({
             where: { id: baoCaoId },
             data: {
                 kyBaoCao: data.kyBaoCao,
-                tuNgay: new Date(data.tuNgay),
-                denNgay: new Date(data.denNgay),
+                tuNgay,
+                denNgay,
                 tenCoSo: data.tenCoSo,
                 soVanBan: data.soVanBan,
                 daiDienDonVi: data.daiDienDonVi,
-                ngayBaoCao: new Date(data.ngayBaoCao),
+                ngayBaoCao,
             },
         });
 
@@ -125,7 +179,7 @@ export async function saveThuocTonKho(baoCaoId: string, items: Omit<MedicineInve
             data: items.map((item) => ({
                 ...item,
                 baoCaoId,
-            })),
+            })) as any,
         });
 
         revalidatePath('/bao-cao/co-so-kcb');
@@ -313,8 +367,21 @@ export async function submitReport(baoCaoId: string) {
  */
 export async function getBaoCaoById(baoCaoId: string) {
     try {
-        const baoCao = await prisma.baoCaoCoSoKCB.findUnique({
-            where: { id: baoCaoId },
+        const session = await auth();
+        if (!session?.user) {
+            return { success: false, message: 'Bạn chưa đăng nhập.' };
+        }
+
+        const isAdmin = session.user.role === 'ADMIN';
+        if (!isAdmin && !session.user.donViId) {
+            return { success: false, message: 'Bạn chưa được gán đơn vị.' };
+        }
+
+        const baoCao = await prisma.baoCaoCoSoKCB.findFirst({
+            where: {
+                id: baoCaoId,
+                ...(isAdmin ? {} : { donViId: session.user.donViId }),
+            },
             include: {
                 donVi: true,
                 thuocTonKho: {
@@ -324,7 +391,7 @@ export async function getBaoCaoById(baoCaoId: string) {
         });
 
         if (!baoCao) {
-            return { success: false, message: 'Không tìm thấy báo cáo.' };
+            return { success: false, message: 'Không tìm thấy báo cáo hoặc bạn không có quyền xem báo cáo này.' };
         }
 
         return { success: true, data: baoCao };
@@ -519,4 +586,3 @@ export async function adminDeleteReport(baoCaoId: string) {
         return { success: false, message: 'Lỗi khi xóa báo cáo.' };
     }
 }
-

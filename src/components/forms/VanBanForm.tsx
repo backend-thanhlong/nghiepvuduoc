@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { createVanBanQuyPhamPhapLuat, updateVanBanQuyPhamPhapLuat } from '@/lib/actions/van-ban-quy-pham-phap-luat';
 import { createVanBanChiDao, updateVanBanChiDao } from '@/lib/actions/van-ban-chi-dao';
+import { formatDateForInputValue } from '@/lib/utils/date-server';
 
 interface VanBanFormProps {
     type: 'quy-pham-phap-luat' | 'chi-dao';
@@ -47,15 +48,6 @@ export default function VanBanForm({ type, document, onSuccess }: VanBanFormProp
             onSuccess();
         }
     }, [state, onSuccess]);
-
-    // Format date for input[type="date"]
-    const formatDateForInput = (date: Date) => {
-        const d = new Date(date);
-        const year = d.getFullYear();
-        const month = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${year}-${month}-${day}`;
-    };
 
     return (
         <form action={formAction} className="space-y-4">
@@ -111,7 +103,7 @@ export default function VanBanForm({ type, document, onSuccess }: VanBanFormProp
                     id="ngayBanHanh"
                     name="ngayBanHanh"
                     type="date"
-                    defaultValue={document ? formatDateForInput(document.ngayBanHanh) : ''}
+                    defaultValue={document ? formatDateForInputValue(document.ngayBanHanh) : ''}
                     required
                 />
             </div>

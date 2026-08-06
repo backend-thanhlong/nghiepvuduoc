@@ -1,0 +1,2 @@
+ALTER TABLE "ThuocTonKho" ADD COLUMN IF NOT EXISTS "tenDuocChatGayNghien" TEXT;
+ALTER TABLE "ThuocTonKho" ADD COLUMN IF NOT EXISTS "soDangKyLuuHanh" TEXT;

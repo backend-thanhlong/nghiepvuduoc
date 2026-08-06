@@ -29,6 +29,11 @@ export default async function SchedulePage({
     const today = new Date();
     const start = subWeeks(today, 4);
     const end = addWeeks(today, 12);
+    const initialCalendarDate = {
+        year: today.getFullYear(),
+        month: today.getMonth() + 1,
+        day: today.getDate(),
+    };
 
     const selectedUnitId = unit;
     const events = await getLichLamViec(start, end, selectedUnitId);
@@ -42,7 +47,12 @@ export default async function SchedulePage({
                 </div>
             </div>
 
-            <ScheduleCalendar events={events} selectedUnitId={selectedUnitId} />
+            <ScheduleCalendar
+                events={events}
+                selectedUnitId={selectedUnitId}
+                initialCalendarDate={initialCalendarDate}
+                isAdmin={session.user.role === 'ADMIN'}
+            />
         </div>
     );
 }

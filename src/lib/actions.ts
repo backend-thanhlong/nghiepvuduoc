@@ -21,8 +21,10 @@ export async function authenticate(
             switch (error.type) {
                 case 'CredentialsSignin':
                     return { error: 'Tên đăng nhập hoặc mật khẩu không đúng.' };
+                case 'CallbackRouteError':
+                    return { error: 'Hệ thống đăng nhập đang lỗi kết nối dữ liệu. Vui lòng liên hệ quản trị viên.' };
                 default:
-                    return { error: 'Đã có lỗi xảy ra.' };
+                    return { error: 'Đã có lỗi xảy ra khi xử lý đăng nhập.' };
             }
         }
         throw error;
